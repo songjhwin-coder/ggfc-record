@@ -1079,6 +1079,43 @@
     padding-top:calc(var(--ggfc-topbar-h) + 13px)!important;
   }
   .ggfc-mobile #mainContent #v-dash #exportMatchResultSection {padding-block-start:5px}
+  .ggfc-mobile #mainContent #v-dash #dashResultHeader {
+    min-height:0;
+    padding-block:9px;
+    padding-inline-end:clamp(54px,16vw,72px);
+    gap:clamp(7px,2vw,12px);
+  }
+  .ggfc-mobile #v-dash .dashboard-result-logos img {
+    width:clamp(34px,11vw,48px);
+    height:44px;
+  }
+  .ggfc-mobile #v-dash .dashboard-result-header-copy {
+    display:grid;
+    grid-template-columns:max-content minmax(0,1fr);
+    align-items:center;
+    gap:3px 6px;
+  }
+  .ggfc-mobile #v-dash .dashboard-result-title-row {display:contents}
+  .ggfc-mobile #v-dash .dashboard-result-league {
+    grid-area:1 / 1 / 2 / -1;
+    font-size:clamp(14px,4vw,18px);
+    line-height:1.3;
+  }
+  .ggfc-mobile #mainContent #v-dash #dashLeagueSummaryTitle {
+    grid-area:2 / 1 / 3 / -1;
+    font-size:clamp(17px,4.9vw,22px);
+  }
+  .ggfc-mobile #mainContent #v-dash #dashResultHeader .dashboard-result-date {
+    grid-area:3 / 1;
+    font-size:clamp(11px,3.2vw,13px);
+    white-space:nowrap;
+  }
+  .ggfc-mobile #v-dash .dashboard-result-round {
+    grid-area:3 / 2;
+    justify-self:start;
+    padding:2px 5px;
+    font-size:clamp(10px,2.8vw,12px);
+  }
   .ggfc-mobile #ggfcTopbar[data-menu-page] #topBrandName {display:none}
   .ggfc-mobile #ggfcTopbar .topbar-brand {font-size:clamp(16px,5vw,22px);text-align:start}
   .ggfc-mobile #ggfcTopbar[data-menu-page] #topMenuPageName {

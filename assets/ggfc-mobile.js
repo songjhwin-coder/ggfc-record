@@ -8,7 +8,7 @@ function mobileAbilityCards(rows,prevMap){
 function syncMobileNav(id){
  const top=document.getElementById('ggfcTopbar'), name=document.getElementById('topMenuPageName');
  const isMobile=document.documentElement.classList.contains('ggfc-mobile');
- const label=id==='closed'?'GGFC':menuLabel(id);
+ const label=id==='home'?(displaySettings().brandTitle||'GGFC'):id==='closed'?'GGFC':menuLabel(id);
  document.getElementById('topBrandHome').setAttribute('aria-label',isMobile?label+' · 첫 화면으로 이동':'첫 화면으로 이동');
  name.textContent=label;
  if(top.dataset.menuPage===id)return;

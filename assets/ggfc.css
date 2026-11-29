@@ -3336,6 +3336,8 @@ body:not(.admin-mode) .view>.head>p,body:not(.admin-mode) .view>.insight-page-he
 .ability-top-player>header{display:flex;gap:9px;align-items:center;width:100%;margin-bottom:14px;color:var(--text,#14395a)}
 .atr-rank{display:grid;place-items:center;background:#107d73;color:white;border-radius:50%;width:30px;height:30px;flex:none;font-weight:800}
 .ability-top-player header strong{font-size:14px}.ability-top-player header small{display:block;font-size:11px;margin-top:4px}
+.ability-top-player .atr-changes{width:100%;text-align:center}
+.ability-top-player .ability-riser-deltas{justify-content:center}
 .atr-chart{width:100%;max-width:250px;text-align:center;margin-top:8px}.atr-chart svg{width:100%;height:auto;display:block}.atr-chart text{font-size:10px;fill:var(--text,#14395a);font-weight:700}
 .atr-grid{fill:none;stroke:var(--line,#d4e1ee);stroke-width:1}.atr-before{fill:#8193a312;stroke:#8193a3;stroke-width:1.5;stroke-dasharray:4 3}.atr-after{fill:#13a69630;stroke:#087e73;stroke-width:2}
 .atr-chart p{margin:0 0 6px;display:flex;justify-content:center;gap:18px;font-size:11px}.atr-chart small{font-size:10px;color:var(--muted,#617487)}.atr-key:before{content:'';display:inline-block;width:16px;margin-right:5px;border-top:2px solid #087e73;vertical-align:middle}.atr-key.before:before{border-top:2px dashed #8193a3}
@@ -3943,7 +3945,7 @@ body:not(.admin-mode) #v-alltime :is(.at-footnote,.at-scope,.at-admin-note,.at-h
 body:not(.admin-mode) #v-leadership :is(.note,.lh-hero p,.at-empty p,.head>p),
 body:not(.admin-mode) #v-interleague :is(.note,.head>p){display:none!important}
 
-/* V3.25.73: community shortcuts and the same BASE/FORM values below TOP5 cards. */
+/* V3.25.73: community shortcuts and the same BASE/FORM values below the leading cards. */
 .sidebar-community-links{display:grid;gap:8px;margin:12px 0 8px}
 .sidebar-community-links .sidebar-community-link{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:40px;text-decoration:none}
 .sidebar-community-link svg{display:block;width:24px;height:24px;flex:none}

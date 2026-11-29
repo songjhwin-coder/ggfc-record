@@ -3325,6 +3325,7 @@ function bindAbilityNameSearch(){
   if(input)input.oninput=applyAbilityNameSearch;
   if(clear)clear.onclick=()=>{if(input){input.value='';applyAbilityNameSearch();input.focus();}};
 }
+const ABILITY_TOP_RISER_LIMIT=6;
 function abilityTopRiserRows(risers,date){
   const unique=new Map(),keys=['pac','sho','pas','dri','def','phy'];
   (risers||[]).filter(x=>x.date===date&&x.p).forEach(x=>{
@@ -3332,7 +3333,7 @@ function abilityTopRiserRows(risers,date){
     const row={...x,ovrGain:abilityDelta(x.r.currentOvr,x.p.currentOvr),axisGain:keys.reduce((sum,k)=>sum+abilityDelta(x.r[k],x.p[k]),0),baseGain:abilityDelta(x.r.ovr,x.p.ovr)};
     if(row.ovrGain>0||row.axisGain>0)unique.set(key,row);
   });
-  return [...unique.values()].sort((a,b)=>b.ovrGain-a.ovrGain||b.axisGain-a.axisGain||b.baseGain-a.baseGain||compareNamesKo(a.r.player,b.r.player)).slice(0,5);
+  return [...unique.values()].sort((a,b)=>b.ovrGain-a.ovrGain||b.axisGain-a.axisGain||b.baseGain-a.baseGain||compareNamesKo(a.r.player,b.r.player)).slice(0,ABILITY_TOP_RISER_LIMIT);
 }
 function abilityRiserDeltasHtml(ups){
   return '<div class="ability-riser-deltas">'+(ups||[]).map(u=>'<span class="ability-riser-delta">'+esc(u.name)+' ▲'+num(u.delta)+'</span>').join('')+'</div>';
@@ -3345,7 +3346,7 @@ function playerCardBaseFormHtml(record){
 function renderAbilityTopRisers(risers,date){
   const root=$('#abilityTopRisers'),note=$('#abilityTopRiserNote');if(!root)return;
   root.replaceChildren();
-  if(note)note.textContent=(date?date+' 경기 기준 · ':'')+'직전 경기일 대비 CURRENT OVR 상승량 → 6개 능력치 순증가 합계 → BASE OVR 상승량 → 이름순. 최신 비교일 기준 최대 5명.';
+  if(note)note.textContent=(date?date+' 경기 기준 · ':'')+'직전 경기일 대비 CURRENT OVR 상승량 → 6개 능력치 순증가 합계 → BASE OVR 상승량 → 이름순. 최신 비교일 기준 최대 '+ABILITY_TOP_RISER_LIMIT+'명.';
   const rows=abilitySystemEnabled()?abilityTopRiserRows(risers,date):[];
   if(!rows.length){root.innerHTML='<p class="empty">'+(abilitySystemEnabled()?'최근 비교 가능한 경기에서 상승한 선수가 없습니다.':'능력치 시스템을 켜면 상승 선수를 표시합니다.')+'</p>';return;}
   const careerMaps=new Map();
@@ -3357,7 +3358,7 @@ function renderAbilityTopRisers(risers,date){
     article.innerHTML='<header><span class="atr-rank">'+(i+1)+'</span><div><strong>CURRENT OVR '+signed(x.ovrGain)+'</strong><small>'+x.p.currentOvr+' → '+x.r.currentOvr+' · 6개 능력치 합계 '+signed(x.axisGain)+'</small></div></header>';
     article.append(squadPlayerCard({name:x.r.player,ability:x.r,role:'선수'},x.r.team,query,careerMaps.get(query.asOf)));
     const meta=document.createElement('div');meta.className='atr-ability-meta';meta.innerHTML=playerCardBaseFormHtml(x.r);article.append(meta);
-    const changes=document.createElement('div');changes.className='atr-changes';changes.innerHTML=abilityRiserDeltasHtml(x.ups)+'<small>'+esc(x.previousDate)+' → '+esc(x.date)+'</small>';article.append(changes);root.append(article);
+    const changes=document.createElement('div');changes.className='atr-changes';changes.innerHTML=abilityRiserDeltasHtml(x.ups)+'<small data-ability-admin>'+esc(x.previousDate)+' → '+esc(x.date)+'</small>';article.append(changes);root.append(article);
   });
 }
 
@@ -5894,7 +5895,7 @@ function filterPlayerRecordRows(){
  const match=name=>!query||normalizePlayerMatchKey(name).includes(query);
  rows.forEach(row=>{row.hidden=!match(row.dataset.playerName||'');if(!row.hidden)count++;});
  document.querySelectorAll('#goalkeeperAnalysis tbody tr').forEach(row=>row.hidden=!match(row.cells[0]?.textContent||''));
- $('#playerRecordSearchStatus').textContent=(query?'검색 결과 ':'전체 ')+count+'명 / '+rows.length+'명 · 조회 종료일 기준';
+ $('#playerRecordSearchStatus').textContent=(query?'검색 결과 ':'전체 ')+count+'명 / '+rows.length+'명';
  $('#playerRecordSearchClear').disabled=!query;
  let empty=$('#playerSearchEmpty');if(!empty){empty=document.createElement('p');empty.id='playerSearchEmpty';empty.className='empty';$('#playerTable').after(empty);}empty.textContent='검색한 이름과 일치하는 선수가 없습니다.';empty.hidden=!query||count>0;
 }
@@ -5916,16 +5917,13 @@ function renderPlayer(){
   renderLinkedRecordControls("player");
   const info=recordQueryInfo(), list=info.list||[];
 
-  if($("#playerPeriodLabel")) $("#playerPeriodLabel").textContent=info.label+" · "+list.length+"경기";
   const draftNames=draftPlayerNameSet(info.year);
   const search='',matchesName=()=>true;
   const cardInfo=resolvePlayerCardQuery(info),careerCutoff=cardInfo.asOf;
   const careerMap=v319CareerStatsMap(careerCutoff);
   const allPlayers=queryPlayerStats(list).filter(p=>draftPlayerVisible(p.player,draftNames)).map(p=>{const achievements=v319AchievementList(careerMap[p.player]||{});const roster=playerCardRoster(p.player,info)||{};const abilityYearForCard=(careerCutoff||String(info.year||'')).slice(0,4)||abilityYearList()[0], ability=abilitySystemEnabled()&&/^20\d{2}$/.test(abilityYearForCard)?playerAbilityRecordAtDate(p.player,abilityYearForCard,abilityHalfForDate(abilityYearForCard,careerCutoff),careerCutoff,true):null;return Object.assign(p,{displayTeam:playerSquadDisplayTeam(p.player,cardInfo,p.mainTeam),frameState:careerFrameState(careerMap[p.player]),achievements,achievementCount:achievements.length,shirtNumber:roster.no??"",position:roster.pos||"",careerCutoff,ability});}).sort((a,b)=>String(a.player||"").localeCompare(String(b.player||""),"ko-KR"));
   const ps=allPlayers.filter(p=>matchesName(p.player)),emptySearch='<div class="empty">검색한 이름과 일치하는 선수가 없습니다.</div>';
-  if($('#playerRecordSearchStatus'))$('#playerRecordSearchStatus').textContent=(search?'검색 결과 ':'전체 ')+ps.length+'명 / '+allPlayers.length+'명 · 카드 등급은 카드 기준일까지의 통산 기록';
   if($('#playerRecordSearchClear'))$('#playerRecordSearchClear').disabled=!String($('#memberPlayerSearch')?.value||'');
-  if($("#playerPeriodLabel")) $("#playerPeriodLabel").textContent+=' · 선수명단 등록 선수 '+allPlayers.length+'명 · 카드 등급은 카드 기준일까지의 통산 기록';
   $("#playerTable").innerHTML=tbl(
     [{t:"선수"},{t:"카드 등급 · 승급 진행률"},{t:"주 소속"},{t:"등번호",n:1},{t:"포지션"},{t:"CURRENT",n:1},{t:"BASE",n:1},{t:"FORM"},{t:"SB"},{t:"팀경기",n:1},{t:"출석",n:1},{t:"출석률",n:1},{t:"승",n:1},{t:"무",n:1},{t:"패",n:1},{t:"승률",n:1},{t:"득점",n:1},{t:"어시스트",n:1},{t:"개인파울",n:1},{t:"유효슛",n:1},{t:"키패스",n:1},{t:"수비성공",n:1},{t:"선방",n:1},{t:"MOM",n:1},{t:"승점",n:1},{t:"ACHIEVEMENT"}],
     ps.map(p=>[playerCardLink(p.player,playerFaceChip(p.player,false,info.year),info),careerFrameListHtml(p.frameState),'<span class="muted">'+teamChip(p.displayTeam)+'</span>',esc(String(p.shirtNumber??'')||'—'),esc(p.position||'—'),p.ability?'<b>'+p.ability.currentOvr+'</b>':'—',p.ability?fmtAbility(p.ability.baseOvrRaw):'—',p.ability?'<span class="ability-form-inline '+(p.ability.form.level>0?'hot':p.ability.form.level<0?'cold':'normal')+'">'+esc(p.ability.form.status.icon)+' '+abilityFormValue(p.ability.form)+'</span>':'—',p.ability?(p.ability.measured?(p.ability.partialMeasurement?'PARTIAL':'MEASURED'):'68P'):'—',p.teamGames,p.att,'<b>'+p.attendanceRate+'%</b>',p.w,p.d,p.l,p.winRate+'%',p.g,p.a||0,p.f||0,p.sot??'—',p.keyPass??'—',p.defSuccess??'—',p.sv||0,p.mom||0,'<b>'+p.pts+'</b>',playerListAchievements(p.player,careerCutoff)])
