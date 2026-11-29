@@ -5,9 +5,9 @@
 <script>document.documentElement.classList.add('ggfc-awaiting-data');</script>
 <script defer src="assets/ggfc-browser-handoff.js?v=9aa37103839739b5"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>GGFC 기록센터 · 3.25.121</title>
+<title>GGFC 기록센터 · 3.25.122</title>
 <script src="assets/ggfc-appearance.js?v=39b1b66cfbb74bbb"></script>
-<link rel="stylesheet" href="assets/ggfc.css?v=32c21dd38c52eb2a">
+<link rel="stylesheet" href="assets/ggfc.css?v=8f5a7fabb6b17e9b">
 <link rel="stylesheet" href="assets/ggfc-startup.css?v=b5fd1b48a5b8a90a">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
@@ -91,7 +91,7 @@
     <a class="sidebar-community-link" href="https://cafe.naver.com/ggfcc" target="_blank" rel="noopener noreferrer" title="GGFC 네이버 카페 · 새 창" aria-label="GGFC 네이버 카페 새 창 열기"><span class="community-disc community-cafe"><img src="assets/ggfc-naver-cafe.png" alt="" width="64" height="64"></span></a>
   </div>
   <div class="pwa-menu-actions"><a class="btn sm pwa-guide-link" href="install.html">앱 설치 안내</a><button class="btn sm" id="pwaInstall" hidden>GGFC를 앱으로 설치</button><button class="btn sm" id="pwaCheck">앱 업데이트 확인</button><button class="btn sm" id="lockBtn" type="button">관리자 로그인</button><button class="btn sm" id="operatorLoginBtn" type="button">운영진 로그인</button><span id="operatorModeBadge" class="badge open" hidden>운영진 모드</span><span class="badge locked" id="lockBadge">🔒 열람 모드</span><p id="pwaStatus" role="status" aria-live="polite"></p></div>
-  <footer class="sidebar-footer"><a class="mobile-only" href="index.html?view=desktop">PC 화면 보기</a><span>GGFC 3.25.121 · 기록센터</span></footer>
+  <footer class="sidebar-footer"><a class="mobile-only" href="index.html?view=desktop">PC 화면 보기</a><span>GGFC 3.25.122 · 기록센터</span></footer>
 </aside>
 <div id="sidebarResizeHandle" data-sidebar-resize role="separator" tabindex="0" aria-label="사이드바 너비 조절" aria-orientation="vertical" aria-controls="ggfcSidebar" aria-valuemin="180" aria-valuemax="420" aria-valuenow="226" title="좌우로 끌어 메뉴 너비 조절 · 두 번 클릭하면 기본 너비"><span aria-hidden="true">↔</span></div>
 <button class="sidebar-backdrop" id="sidebarBackdrop" type="button" tabindex="-1" aria-label="메뉴 닫기" hidden></button>
@@ -113,7 +113,7 @@
 <div class="card" style="margin-bottom:16px" id="analysisStartSettingsCard"><div class="sec-t">선수분석 첫 선수 설정</div><p class="note">회원이 선수분석을 처음 열 때 표시할 선수입니다. 선택한 연도·대회에 기록이 없으면 이름순 첫 선수로 표시합니다. 이후 회원이 직접 선택한 선수는 유지됩니다.</p><div class="row"><label for="analysisStartPlayer">기본 선수</label><select id="analysisStartPlayer"></select><button type="button" id="analysisStartSave" class="btn primary">첫 선수 저장</button><button type="button" class="btn" id="analysisStartCancel">변경 취소</button></div><p class="note" id="analysisStartStatus" role="status"></p></div>
 <div class="card" style="margin-bottom:16px" id="careerFrameSettingsCard">
       <div class="sec-t">선수카드 등급 조건</div>
-      <p class="note">Career Achievement 통산 기준입니다. 각 등급에서 지정한 개수만큼 조건을 달성하면 승급합니다. IRON은 기본 등급이며 OVR·능력치는 변경되지 않습니다.</p>
+      <p class="note" id="careerFrameStartNote"></p>
       <p class="note">IRON → BRONZE → SILVER → GOLD → PLATINUM → DIAMOND → MASTER → CHALLENGE의 8단계입니다. 항목별 기준은 상위 등급일수록 같거나 크게 입력하세요. 상위 등급의 필요 조건 수는 하위 등급 이상이어야 합니다. 변경하면 모든 선수의 현재·과거 카드 등급이 새 기준으로 재계산됩니다.</p>
       <div id="careerFrameSettingsFields"></div>
       <div class="row"><label>미리보기 기준일 <input type="date" id="careerFramePreviewDate"></label><button type="button" class="btn" id="careerFrameSettingsPreview">변경 선수 미리보기</button><button type="button" class="btn primary" id="careerFrameSettingsSave">등급 기준·디자인 저장</button><button type="button" class="btn" id="careerFrameSettingsDefault">기본값 불러오기</button><button type="button" class="btn" id="careerFrameSettingsCancel">변경 취소</button></div>
@@ -638,7 +638,7 @@
       </div>
     </div>
 
-    <section class="card ability-top-risers" aria-labelledby="abilityTopRiserTitle"><div class="sec-t" id="abilityTopRiserTitle">TOP 6 · 능력치 상승 선수</div><p class="dashboard-block-note" id="abilityTopRiserNote"></p><div class="ability-top-grid ts-card-gallery" id="abilityTopRisers"></div></section>
+    <section class="card ability-top-risers" aria-labelledby="abilityTopRiserTitle"><div class="sec-t" id="abilityTopRiserTitle">TOP 10 · 능력치 상승 선수</div><p class="dashboard-block-note" id="abilityTopRiserNote"></p><div class="ability-top-grid ts-card-gallery" id="abilityTopRisers"></div></section>
     <details class="card ability-riser-card" id="abilityRiserCard"><summary>최근 능력치 상승 선수</summary>
       <div class="dashboard-block-title">
         <div><div class="sec-t">최근 능력치 상승 선수</div><div class="dashboard-block-note" id="abilityRiserNote">직전 경기일 대비 PAC·SHO·PAS·DRI·DEF·PHY 또는 OVR이 정수 기준 1점 이상 상승한 선수만 표시합니다.</div></div>
@@ -661,11 +661,11 @@
 
     <div class="grid g2 ability-rule-grid" id="abilityRulePanels" data-ability-admin hidden style="margin-bottom:16px">
       <div class="card">
-        <div class="sec-t">경기기록 → 성장·감점·FORM · V3.25.121</div>
+        <div class="sec-t">경기기록 → 성장·감점·FORM · V3.25.122</div>
         <div id="abilityGrowthRules"></div>
       </div>
       <div class="card">
-        <div class="sec-t">SoccerBee → 축별 초기값·재측정 · V3.25.121</div>
+        <div class="sec-t">SoccerBee → 축별 초기값·재측정 · V3.25.122</div>
         <div id="abilitySoccerbeeRules"></div>
       </div>
     </div>
@@ -975,7 +975,7 @@
     </div>
   </section>
   <footer class="page-status-footer" aria-label="프로그램 버전 및 공유 기록 상태">
-  <div class="release-version" aria-label="현재 프로그램 버전">GGFC · V3.25.121</div>
+  <div class="release-version" aria-label="현재 프로그램 버전">GGFC · V3.25.122</div>
   <section class="cloud-status" id="cloudStatus" role="status" aria-live="polite"><span id="cloudStatusText">공유 기록을 확인하고 있습니다…</span>
     <div class="cloud-actions"><button id="cloudRetry" class="btn sm" hidden>공유 저장 재시도</button><button id="cloudDownload" class="btn sm" hidden>미저장 내용 내려받기</button><button id="cloudReload" class="btn sm" hidden>서버 기록 다시 받기</button></div>
   </section>
@@ -1183,10 +1183,10 @@
 <input type="file" id="soccerbeeFilepick" accept=".xlsx" hidden>
 
 <script defer src="firebase-config.js"></script>
-<script defer src="assets/ggfc-sync.js?v=882f5f5269a9e6ab"></script>
+<script defer src="assets/ggfc-sync.js?v=60e51892e259f75e"></script>
 <script defer src="assets/ggfc-mobile.js?v=49350b03f28f29a6"></script>
 <script defer src="assets/ggfc-details.js?v=a22687b5a528c2cd"></script>
-<script defer src="assets/ggfc-squad.js?v=0ffa1ff075e171b6"></script>
+<script defer src="assets/ggfc-squad.js?v=d9dec9655bcb8592"></script>
 <script defer src="assets/ggfc-card-design.js?v=fb7adc3809bbdb94"></script>
 <script defer src="assets/ggfc-alltime.js?v=d74bc96329ec1cc7"></script>
 <script defer src="assets/ggfc-maker.js?v=a97229a8dee10780"></script>
@@ -1196,7 +1196,7 @@
 <script defer src="assets/ggfc-soccerbee-roster.js?v=56188d7a6345e57e"></script>
 <script defer src="assets/ggfc-manager.js?v=b1befff09bdc6e67"></script>
 <script defer src="assets/ggfc-home.js?v=6715f7345aa950ff"></script>
-<script defer src="assets/ggfc-app.js?v=601740320db1dc67"></script>
+<script defer src="assets/ggfc-app.js?v=8460eae5e626c3e5"></script>
 <script defer src="assets/ggfc-public-counters.js?v=8e29a3706a3888dc"></script>
 <script defer src="assets/ggfc-counter-reviews.js?v=e231e6093b17a02a"></script>
 <script defer src="assets/ggfc-match-records.js?v=c275f8463a7f9c38"></script>

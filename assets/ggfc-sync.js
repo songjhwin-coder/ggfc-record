@@ -113,7 +113,7 @@ const GGFC = (() => {
   }
   function applySnapshot(raw,first=false,fromCache=false){
     const next=merge(raw);
-    DB=Object.assign(blankDB(),next);if(typeof v319CareerCache!=='undefined')v319CareerCache={key:'',map:null};
+    DB=Object.assign(blankDB(),next);if(typeof v319CareerCache!=='undefined')v319CareerCache={};
     adoptWire(raw,fromCache);
     window.GGFCStartup?.configure(DB.settings?.startupScreen);
     ensureAbilityData();
@@ -575,4 +575,4 @@ const GGFC = (() => {
     return offline?'offline':state.error?'unavailable':'loading';
   },get editing(){return editLease||hasSettingsDraft()||!!window.GGFCThumbnail?.dirty||!!window.GGFCOperator?.pending;},get authorized(){return state.authorized;},get pending(){return state.dirty||state.saving||state.busy>0;},canEdit,adminPasswordStatus,changeAdminPassword,get passwordChanging(){return passwordBusy;},normalizeDB,split,merge,transformKeys,refreshUI,start,markChanged,flush,receive,reload,resumeAfterAppearanceDraft,signIn,loginOrLogout,closeLogin,togglePassword};
 })();
-window.GGFC_VERSION='3.25.121';
+window.GGFC_VERSION='3.25.122';

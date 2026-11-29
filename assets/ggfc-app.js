@@ -32,7 +32,7 @@ let repAdminDrafts = {};
 
 /* V3.25.23: one derived record view for every calculation. Raw DB is never rewritten. */
 let verifiedRecordCache=null;
-function invalidateVerifiedRecords(){menuAbilityCache=null;slumpAppearanceCache=null;verifiedRecordCache=null;teamPlayerRecordCache=null;v319CareerCache={key:'',map:null};}
+function invalidateVerifiedRecords(){menuAbilityCache=null;slumpAppearanceCache=null;verifiedRecordCache=null;teamPlayerRecordCache=null;v319CareerCache={};}
 function verifiedFixtureKey(m){
  const round=String(m.round||'').trim(),no=String(m.no||'').trim();
  return JSON.stringify([normDate(m.date),isLeagueFamilyComp(m.comp)?'LEAGUE':compCompact(m.comp),round,no,[String(m.home||'').trim(),String(m.away||'').trim()].sort(),round||no?'':String(m.id)]);
@@ -318,7 +318,7 @@ function representativeSettingsPersistedForYear(y){
 function save(){
   mobilePageSwipe?.invalidate();
   invalidateVerifiedRecords();
-  v319CareerCache={key:'',map:null};
+  v319CareerCache={};
   if(!GGFC.canEdit()){ toast('관리자 인증과 서버 연결을 확인해 주세요.'); return {databaseSaved:false,representativeSaved:false,error:new Error('권한 또는 연결 없음')}; }
   const representativeSaved=saveRepresentativeSettingsBackup();
   let databaseSaved=false,error=null;
@@ -326,7 +326,7 @@ function save(){
   GGFC.markChanged();
   return {databaseSaved,representativeSaved,error,cloudPending:true};
 }
-function load(){ DB=blankDB(); v319CareerCache={key:'',map:null}; ensureAbilityData(); }
+function load(){ DB=blankDB(); v319CareerCache={}; ensureAbilityData(); }
 
 /* ---------- CSV ---------- */
 function parseCSV(text){
@@ -1140,7 +1140,7 @@ function applyWorkbookSheets(sheets){
     }
     DB=GGFC.normalizeDB(DB);
     if(full||groups.has('squads'))assertMatchMetadata();
-    v319CareerCache={key:"",map:null};teamPlayerRecordCache=null;
+    v319CareerCache={};teamPlayerRecordCache=null;
     return [...groups.keys()].map(k=>LABEL[k]||k);
   } catch(e){DB=previous;throw e;}
 }
@@ -3146,7 +3146,7 @@ function renderAbilityConfig(){
   const startYear=abilityCareerStartYear(),recordedYears=new Set(seasonYears());
   const soccerBeeYears=new Set((DB.soccerbee||[]).map(r=>normDate(r.date).slice(0,4)));
   const years=Array.from({length:101},(_,i)=>2100-i);
-  const startYearSelect='<div class="ability-config-field"><label for="abilityCareerStartYear">능력치 반영 시작 연도</label><select id="abilityCareerStartYear" data-ability-cfg="initialSkills.careerStartYear"'+(!admin?' disabled':'')+'>'+years.map(y=>{
+  const startYearSelect='<div class="ability-config-field"><label for="abilityCareerStartYear">능력치·선수카드 등급 반영 시작 연도</label><select id="abilityCareerStartYear" data-ability-cfg="initialSkills.careerStartYear"'+(!admin?' disabled':'')+'>'+years.map(y=>{
     const records=[recordedYears.has(String(y))?'경기':'',soccerBeeYears.has(String(y))?'사커비':''].filter(Boolean);
     return '<option value="'+y+'"'+(y===startYear?' selected':'')+'>'+y+'년'+(records.length?' · '+records.join('·')+' 기록 있음':'')+'</option>';
   }).join('')+'</select></div>';
@@ -3157,7 +3157,7 @@ function renderAbilityConfig(){
   const criteriaCard=(metric,vals)=>'<div class="ability-config-card full"><div class="ability-config-title"><div><h3>'+abilityMetricLabel(metric)+' 절대평가 기준</h3><p>원본값 기준점 · 공통 점수 '+(c.soccerbee.scorePoints||[]).map(x=>num(x)).join(' / ')+'</p></div></div><div style="overflow-x:auto"><table class="ability-config-table"><thead><tr>'+(c.soccerbee.scorePoints||[]).map(x=>'<th>'+num(x)+'점</th>').join('')+'</tr></thead><tbody><tr>'+(vals||[]).map((v,i)=>'<td>'+abilityCfgInput('soccerbee.criteria.'+metric+'.'+i,num(v),'0.001','0')+'</td>').join('')+'</tr></tbody></table></div></div>';
   const posNames={PV:'PV · 피보',AL:'AL · 아라',FS:'FS · 픽소',GR:'GR · 골레이로'};
   const positionOvrCard=(pos,obj)=>'<div class="ability-config-card"><div class="ability-config-title"><div><h3>'+posNames[pos]+' OVR 가중치</h3><p>선수명단 포지션 자동 적용 · 합계는 자동 정규화</p></div></div><div class="ability-config-fields">'+statKeys.map(k=>abilityCfgField(statLbl[k],'positionOvrWeights.'+pos+'.'+k,Math.round(num((obj||{})[k])*100),'1','0','100')).join('')+'</div></div>';
-  root.innerHTML='<section class="ability-config-card ability-start-config" aria-labelledby="abilityStartTitle"><div class="ability-config-title"><div><h3 id="abilityStartTitle">능력치 계산 기준</h3><p>선택한 해 1월 1일부터의 경기 기록과 사커비 측정을 반영합니다.</p></div></div><div class="ability-start-actions">'+startYearSelect+'<button class="btn primary" type="button" data-ability-save'+(!admin?' disabled':'')+'>능력치 설정 저장</button></div></section>'+
+  root.innerHTML='<section class="ability-config-card ability-start-config" aria-labelledby="abilityStartTitle"><div class="ability-config-title"><div><h3 id="abilityStartTitle">능력치 계산 기준</h3><p>능력치에는 선택한 해 1월 1일부터의 경기 기록과 사커비 측정을 반영합니다. 선수카드 등급도 같은 날짜부터의 경기 기록으로 계산합니다.</p></div></div><div class="ability-start-actions">'+startYearSelect+'<button class="btn primary" type="button" data-ability-save'+(!admin?' disabled':'')+'>능력치 설정 저장</button></div></section>'+
     abilityPolicyHtml(c)+'<div class="ability-config-grid">'+
     '<div class="ability-config-card"><div class="ability-config-title"><div><h3>SoccerBee Provisional · 표시범위</h3><p>미측정 축은 68P로 시작 · 축별 최초 측정은 초기값만 변경하고 경기 성장분 유지</p></div></div><div class="ability-config-fields">'+
       abilityCfgField('SoccerBee 68P PAC','unassessed.pac',c.unassessed.pac,'1','0','99')+abilityCfgField('SoccerBee 68P DRI','unassessed.dri',c.unassessed.dri,'1','0','99')+abilityCfgField('SoccerBee 68P DEF','unassessed.def',c.unassessed.def,'1','0','99')+abilityCfgField('SoccerBee 68P PHY','unassessed.phy',c.unassessed.phy,'1','0','99')+
@@ -3325,7 +3325,7 @@ function bindAbilityNameSearch(){
   if(input)input.oninput=applyAbilityNameSearch;
   if(clear)clear.onclick=()=>{if(input){input.value='';applyAbilityNameSearch();input.focus();}};
 }
-const ABILITY_TOP_RISER_LIMIT=6;
+const ABILITY_TOP_RISER_LIMIT=10;
 function abilityTopRiserRows(risers,date){
   const unique=new Map(),keys=['pac','sho','pas','dri','def','phy'];
   (risers||[]).filter(x=>x.date===date&&x.p).forEach(x=>{
@@ -3352,7 +3352,7 @@ function renderAbilityTopRisers(risers,date){
   const careerMaps=new Map();
   rows.forEach((x,i)=>{
     const query=Object.assign({},x.r.info,{asOf:x.r.cutoffDate||x.date,allCompetitions:true});
-    if(!careerMaps.has(query.asOf))careerMaps.set(query.asOf,v319CareerStatsMap(query.asOf));
+    if(!careerMaps.has(query.asOf))careerMaps.set(query.asOf,careerFrameStatsMap(query.asOf));
     const article=document.createElement('article');article.className='ability-top-player';article.dataset.player=x.r.player;
     const signed=n=>(n>0?'+':'')+n;
     article.innerHTML='<header><span class="atr-rank">'+(i+1)+'</span><div><strong>CURRENT OVR '+signed(x.ovrGain)+'</strong><small>'+x.p.currentOvr+' → '+x.r.currentOvr+' · 6개 능력치 합계 '+signed(x.axisGain)+'</small></div></header>';
@@ -5176,11 +5176,11 @@ const V319_ACHIEVEMENTS=[
   {id:'CHAMPION',icon:'🏆',name:'CHAMPION',ko:'챔피언',desc:'통산 50승',test:s=>s.w>=50},
   {id:'DUAL_THREAT',icon:'⚡',name:'DUAL THREAT',ko:'듀얼 스렛',desc:'통산 20골 · 20도움',test:s=>s.g>=20&&s.a>=20}
 ];
-let v319CareerCache={key:'',map:null};
-function v319DateMatches(cutoff,exclusive=false){
+let v319CareerCache={};
+function v319DateMatches(cutoff,exclusive=false,start=''){
   const d=normDate(cutoff);
   return uniqueRecordMatches((verifiedRecords().matches||[]).filter(m=>{
-    const md=normDate(m.date); if(!md)return false;
+    const md=normDate(m.date); if(!md||md<start)return false;
     return !d || (exclusive?md<d:md<=d);
   }));
 }
@@ -5188,10 +5188,12 @@ function v319StoryDayMatches(date){
   const d=normDate(date);
   return uniqueRecordMatches((verifiedRecords().matches||[]).filter(m=>normDate(m.date)===d && (comp==='ALL'||matchCompetition(m)===comp)));
 }
-function v319CareerStatsMap(cutoff,exclusive=false){
-  const d=normDate(cutoff), key=[d,exclusive?'X':'I',(verifiedRecords().matches||[]).length,(verifiedRecords().attendance||[]).length,(verifiedRecords().goals||[]).length,playerSaveRows().length,(verifiedRecords().moms||[]).length].join('|');
-  if(v319CareerCache.key===key&&v319CareerCache.map)return v319CareerCache.map;
-  const ms=v319DateMatches(d,exclusive), byId=new Map(ms.map(m=>[String(m.id),m])), ids=new Set(byId.keys()), out={};
+function v319CareerStatsMap(cutoff,exclusive=false,start=''){
+  const d=normDate(cutoff), scope=start?'frame':'career';
+  const key=[start,d,exclusive?'X':'I',(verifiedRecords().matches||[]).length,(verifiedRecords().attendance||[]).length,(verifiedRecords().goals||[]).length,playerSaveRows().length,(verifiedRecords().moms||[]).length].join('|');
+  const cached=v319CareerCache[scope];
+  if(cached?.key===key)return cached.map;
+  const ms=v319DateMatches(d,exclusive,start), byId=new Map(ms.map(m=>[String(m.id),m])), ids=new Set(byId.keys()), out={};
   const get=name=>out[name]||(out[name]={player:name,att:0,w:0,d:0,l:0,g:0,a:0,sv:0,f:0,mom:0,pts:0});
   const seen=new Set();
   (verifiedRecords().attendance||[]).forEach(r=>{
@@ -5205,9 +5207,10 @@ function v319CareerStatsMap(cutoff,exclusive=false){
   playerSaveRows().forEach(r=>{const name=String(r.player||'').trim(),id=String(r.id||'');if(!name||isOwnGoalPlayer(name)||!ids.has(id))return;get(name).sv+=num(r.saves);});
   (verifiedRecords().fouls||[]).forEach(r=>{const name=String(r.player||'').trim(),id=String(r.id||'');if(!name||isOwnGoalPlayer(name)||!ids.has(id))return;get(name).f+=num(r.fouls);});
   (verifiedRecords().moms||[]).forEach(r=>{const name=String(r.player||'').trim(),id=String(r.id||'');if(!name||isOwnGoalPlayer(name)||!ids.has(id))return;get(name).mom+=num(r.mom);});
-  if(!exclusive)v319CareerCache={key,map:out};
+  if(!exclusive)v319CareerCache[scope]={key,map:out};
   return out;
 }
+function careerFrameStatsMap(cutoff){return v319CareerStatsMap(cutoff,false,abilityCareerStartDate());}
 function v319AchievementList(stats){return V319_ACHIEVEMENTS.filter(a=>a.test(stats||{}));}
 function playerAchievementCount(player,cutoff){return v319AchievementList(v319CareerStatsMap(cutoff)[player]||{}).length;}
 function v319DayPlayerRows(date){
@@ -5363,9 +5366,9 @@ function renderPlayerAchievementBoard(players,cutoff){
 }
 // Career frame progression is cosmetic: no OVR, ability or match-stat writes.
 const CAREER_FRAME_METRICS=[
-  {key:'att',label:'통산 출전',unit:'경기'}, {key:'g',label:'통산 득점',unit:'골'},
-  {key:'a',label:'통산 도움',unit:'도움'}, {key:'sv',label:'통산 선방',unit:'선방'},
-  {key:'mom',label:'통산 MOM',unit:'회'}, {key:'w',label:'통산 승리',unit:'승'}
+  {key:'att',label:'누적 출전',unit:'경기'}, {key:'g',label:'누적 득점',unit:'골'},
+  {key:'a',label:'누적 도움',unit:'도움'}, {key:'sv',label:'누적 선방',unit:'선방'},
+  {key:'mom',label:'누적 MOM',unit:'회'}, {key:'w',label:'누적 승리',unit:'승'}
 ];
 const CAREER_FRAME_TIERS=[
   {id:'IRON',name:'IRON',title:'커리어의 시작',thresholds:null,design:'classic'},
@@ -5418,6 +5421,8 @@ function careerFrameTiers(){
 function careerDesignLabel(id){return CARD_DESIGN_LABELS[id]||CARD_DESIGN_LABELS.classic;}
 function renderCareerFrameSettings(tiers=careerFrameTiers(),force=false){
   const fields=document.getElementById('careerFrameSettingsFields');if(!fields)return;
+  const start=document.getElementById('careerFrameStartNote');
+  if(start)start.textContent='등급 집계 시작일 '+abilityCareerStartDate()+' · 능력치 계산 기준에서 변경할 수 있습니다. 각 등급에서 지정한 개수만큼 조건을 충족하면 승급합니다.';
   if(careerFrameSettingsDirty&&admin&&!force)return;
   if(!admin)careerFrameSettingsDirty=false;
   invalidateCareerPreview();
@@ -5465,7 +5470,7 @@ function careerFrameListHtml(state){
   const count=state.next?.required||1;
   const ratios=state.routes.map(r=>r.target?Math.min(1,r.value/r.target):1).sort((a,b)=>b-a);
   const percent=state.next?Math.floor(ratios.slice(0,count).reduce((a,b)=>a+b,0)/count*100):100;
-  return '<div class="career-list-progress" title="조회 종료일 기준 통산 기록 · 다음 등급에 필요한 상위 '+count+'개 조건 달성률의 평균"><span class="career-list-grade" data-tier="'+state.tier.id+'">'+state.tier.name+'</span><small>'+(state.next?state.next.name+' '+percent+'% · '+state.routes.filter(r=>r.remaining===0).length+'/'+count+'개 충족':'최고 등급 · 100%')+'</small><progress max="100" value="'+percent+'" aria-label="승급 진행률 '+percent+'%"></progress></div>';
+  return '<div class="career-list-progress" title="등급 집계 시작일부터 조회 종료일까지 · 다음 등급에 필요한 상위 '+count+'개 조건 달성률의 평균"><span class="career-list-grade" data-tier="'+state.tier.id+'">'+state.tier.name+'</span><small>'+(state.next?state.next.name+' '+percent+'% · '+state.routes.filter(r=>r.remaining===0).length+'/'+count+'개 충족':'최고 등급 · 100%')+'</small><progress max="100" value="'+percent+'" aria-label="승급 진행률 '+percent+'%"></progress></div>';
 }
 function invalidateCareerPreview(){
   const box=document.getElementById('careerFramePreview');if(box){box.innerHTML='';box.hidden=true;}
@@ -5478,15 +5483,15 @@ function previewCareerFrameSettings(){
   const input=document.getElementById('careerFramePreviewDate');
   const cutoff=normDate(input.value)||recordDates()[0]||'';input.value=cutoff;
   const proposed=CAREER_FRAME_TIERS.map(t=>({...t,required:counts[t.id]||1,design:designs[t.id],thresholds:t.thresholds?thresholds[t.id]:null}));
-  const current=careerFrameTiers(),stats=v319CareerStatsMap(cutoff);
+  const current=careerFrameTiers(),stats=careerFrameStatsMap(cutoff);
   const names=[...new Set([...Object.keys(stats),...(DB.roster||[]).map(r=>r.player)].filter(n=>n&&!isOwnGoalPlayer(n)))].sort(compareNamesKo);
   const changes=names.map(name=>({name,before:careerFrameState(stats[name],current).tier,after:careerFrameState(stats[name],proposed).tier})).filter(x=>x.before.id!==x.after.id||x.before.design!==x.after.design);
   const rank=tier=>CAREER_FRAME_TIERS.findIndex(t=>t.id===tier.id),up=changes.filter(x=>rank(x.after)>rank(x.before)).length,down=changes.filter(x=>rank(x.after)<rank(x.before)).length,skinOnly=changes.length-up-down;
-  box.innerHTML='<p><b>'+esc(cutoff||'전체 기록')+' 기준 · '+names.length+'명 비교</b><br>승급 '+up+'명 · 하향 '+down+'명 · 디자인만 변경 '+skinOnly+'명 · 변경 없음 '+(names.length-changes.length)+'명</p><p class="note">저장 전 비교입니다. 실제 등급과 능력치는 변경되지 않습니다. 선수카드는 현재 저장된 기준으로 열립니다.</p>'+(changes.length?tbl([{t:'선수'},{t:'현재 등급 / 디자인'},{t:'변경 후 등급 / 디자인'},{t:'변경'}],changes.map(x=>[playerCardLink(x.name,esc(x.name),{asOf:cutoff,end:cutoff,allCompetitions:true}),esc(x.before.name+' / '+careerDesignLabel(x.before.design)),esc(x.after.name+' / '+careerDesignLabel(x.after.design)),rank(x.after)>rank(x.before)?'승급':rank(x.after)<rank(x.before)?'하향':'디자인'])):'<p>등급이나 디자인이 바뀌는 선수가 없습니다.</p>');
+  box.innerHTML='<p><b>'+esc(cutoff||'최신 기록')+' 기준 · 등급 집계 시작일 '+abilityCareerStartDate()+' · '+names.length+'명 비교</b><br>승급 '+up+'명 · 하향 '+down+'명 · 디자인만 변경 '+skinOnly+'명 · 변경 없음 '+(names.length-changes.length)+'명</p><p class="note">저장 전 비교입니다. 실제 등급과 능력치는 변경되지 않습니다. 선수카드는 현재 저장된 기준으로 열립니다.</p>'+(changes.length?tbl([{t:'선수'},{t:'현재 등급 / 디자인'},{t:'변경 후 등급 / 디자인'},{t:'변경'}],changes.map(x=>[playerCardLink(x.name,esc(x.name),{asOf:cutoff,end:cutoff,allCompetitions:true}),esc(x.before.name+' / '+careerDesignLabel(x.before.design)),esc(x.after.name+' / '+careerDesignLabel(x.after.design)),rank(x.after)>rank(x.before)?'승급':rank(x.after)<rank(x.before)?'하향':'디자인'])):'<p>등급이나 디자인이 바뀌는 선수가 없습니다.</p>');
 }
 function renderCareerFrame(player,cutoff){
   careerFrameCardContext={player,cutoff};
-  const stats=v319CareerStatsMap(cutoff)[player]||{},state=careerFrameState(stats);
+  const stats=careerFrameStatsMap(cutoff)[player]||{},state=careerFrameState(stats);
   const card=document.querySelector('#playerCardContainer .ggfc-player-card');
   if(card){card.dataset.careerTier=state.tier.id;applyPlayerCardDesign(card);}
   const badge=document.getElementById('playerCardFrameBadge');
@@ -5497,9 +5502,9 @@ function renderCareerFrame(player,cutoff){
   const next=state.next?'<p class="career-frame-next"><b>'+state.next.name+'</b>까지 아래 6개 조건 중 <b>'+state.next.required+'개</b>를 달성하세요. (현재 '+state.routes.filter(r=>r.remaining===0).length+'개 충족)</p><div class="career-frame-routes">'+state.routes.map(route=>{
     return '<div class="career-frame-route"><span>'+route.label+'</span><b>'+route.value+' / '+route.target+' '+route.unit+'</b><progress max="'+route.target+'" value="'+Math.min(route.value,route.target)+'" aria-label="'+route.label+' '+route.value+' / '+route.target+'"></progress><small>'+route.remaining+' '+route.unit+' 남음</small></div>';
   }).join('')+'</div>':'<p class="career-frame-complete">최고 등급 CHALLENGE 달성 · 앞으로 쌓는 기록도 통산 업적에 계속 반영됩니다.</p>';
-  const rules=careerFrameTiers().slice(1).map(tier=>'<li><b>'+tier.name+' ('+tier.required+'개)</b><span>'+CAREER_FRAME_METRICS.map((m,i)=>m.label.replace('통산 ','')+' '+tier.thresholds[i]+m.unit).join(' / ')+'</span></li>').join('');
+  const rules=careerFrameTiers().slice(1).map(tier=>'<li><b>'+tier.name+' ('+tier.required+'개)</b><span>'+CAREER_FRAME_METRICS.map((m,i)=>m.label.replace('누적 ','')+' '+tier.thresholds[i]+m.unit).join(' / ')+'</span></li>').join('');
   box.dataset.careerTier=state.tier.id;
-  box.innerHTML='<header><span>CAREER FRAME</span><strong>'+state.tier.name+'</strong></header><p class="career-frame-title">'+state.tier.title+'</p><p class="career-frame-basis">'+esc(date)+' 기준 · 전체 시즌·대회 통산 기록</p><p class="career-frame-earned">'+(state.earned.length?'현재 등급 달성 근거: '+state.earned.join(' · '):'아직 BRONZE 기준에 도달하지 않았습니다.')+'</p>'+next+'<details class="career-frame-rules"><summary>등급 기준 전체 보기</summary><p>IRON은 기본 등급입니다. 각 등급은 관리자가 정한 충족 조건 수를 만족하면 적용됩니다. 누적 업적 개수나 능력치 점수는 사용하지 않습니다.</p><ul>'+rules+'</ul><p>출전은 경기 ID당 1회입니다. 같은 날 여러 경기에 출전하면 경기 수만큼 집계합니다. 시즌·조회 구간이 바뀌어도 기준일까지의 통산 기록을 사용하며, 과거 날짜 조회와 기록 정정 시 해당 기록에 맞춰 등급을 다시 계산합니다. 프레임은 OVR·능력치에 영향을 주지 않습니다.</p></details>';
+  box.innerHTML='<header><span>CAREER FRAME</span><strong>'+state.tier.name+'</strong></header><p class="career-frame-title">'+state.tier.title+'</p><p class="career-frame-basis">'+esc(date)+' 기준 · 등급 집계 시작일 '+abilityCareerStartDate()+'</p><p class="career-frame-earned">'+(state.earned.length?'현재 등급 달성 근거: '+state.earned.join(' · '):'아직 BRONZE 기준에 도달하지 않았습니다.')+'</p>'+next+'<details class="career-frame-rules"><summary>등급 기준 전체 보기</summary><p>IRON은 기본 등급입니다. 각 등급은 관리자가 정한 충족 조건 수를 만족하면 적용됩니다. 누적 업적 개수나 능력치 점수는 사용하지 않습니다.</p><ul>'+rules+'</ul><p>출전은 경기 ID당 1회입니다. 같은 날 여러 경기에 출전하면 경기 수만큼 집계합니다. 등급 집계 시작일 이후부터 카드 기준일까지 모든 대회의 기록을 사용합니다. 시작일 당일 경기부터 포함하며, 과거 날짜 조회와 기록 정정 시 해당 기록에 맞춰 다시 계산합니다. 프레임은 OVR·능력치에 영향을 주지 않습니다.</p></details>';
 }
 function renderPlayerCardAchievements(player,cutoff){
   const box=$('#playerCardAchievements');if(box)box.innerHTML=v319AchievementHtml(player,cutoff,false);
@@ -5920,8 +5925,8 @@ function renderPlayer(){
   const draftNames=draftPlayerNameSet(info.year);
   const search='',matchesName=()=>true;
   const cardInfo=resolvePlayerCardQuery(info),careerCutoff=cardInfo.asOf;
-  const careerMap=v319CareerStatsMap(careerCutoff);
-  const allPlayers=queryPlayerStats(list).filter(p=>draftPlayerVisible(p.player,draftNames)).map(p=>{const achievements=v319AchievementList(careerMap[p.player]||{});const roster=playerCardRoster(p.player,info)||{};const abilityYearForCard=(careerCutoff||String(info.year||'')).slice(0,4)||abilityYearList()[0], ability=abilitySystemEnabled()&&/^20\d{2}$/.test(abilityYearForCard)?playerAbilityRecordAtDate(p.player,abilityYearForCard,abilityHalfForDate(abilityYearForCard,careerCutoff),careerCutoff,true):null;return Object.assign(p,{displayTeam:playerSquadDisplayTeam(p.player,cardInfo,p.mainTeam),frameState:careerFrameState(careerMap[p.player]),achievements,achievementCount:achievements.length,shirtNumber:roster.no??"",position:roster.pos||"",careerCutoff,ability});}).sort((a,b)=>String(a.player||"").localeCompare(String(b.player||""),"ko-KR"));
+  const frameStats=careerFrameStatsMap(careerCutoff),careerMap=v319CareerStatsMap(careerCutoff);
+  const allPlayers=queryPlayerStats(list).filter(p=>draftPlayerVisible(p.player,draftNames)).map(p=>{const achievements=v319AchievementList(careerMap[p.player]||{});const roster=playerCardRoster(p.player,info)||{};const abilityYearForCard=(careerCutoff||String(info.year||'')).slice(0,4)||abilityYearList()[0], ability=abilitySystemEnabled()&&/^20\d{2}$/.test(abilityYearForCard)?playerAbilityRecordAtDate(p.player,abilityYearForCard,abilityHalfForDate(abilityYearForCard,careerCutoff),careerCutoff,true):null;return Object.assign(p,{displayTeam:playerSquadDisplayTeam(p.player,cardInfo,p.mainTeam),frameState:careerFrameState(frameStats[p.player]),achievements,achievementCount:achievements.length,shirtNumber:roster.no??"",position:roster.pos||"",careerCutoff,ability});}).sort((a,b)=>String(a.player||"").localeCompare(String(b.player||""),"ko-KR"));
   const ps=allPlayers.filter(p=>matchesName(p.player)),emptySearch='<div class="empty">검색한 이름과 일치하는 선수가 없습니다.</div>';
   if($('#playerRecordSearchClear'))$('#playerRecordSearchClear').disabled=!String($('#memberPlayerSearch')?.value||'');
   $("#playerTable").innerHTML=tbl(

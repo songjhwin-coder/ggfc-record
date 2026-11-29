@@ -194,7 +194,7 @@ function renderTeamSquad(){
   let compact=null,showCards=false;
   const ensureCards=()=>{
    if(panel.dataset.cardsReady)return;
-   const careerMap=v319CareerStatsMap(query.asOf),editionYear=latestMatchDate().slice(0,4);
+   const careerMap=careerFrameStatsMap(query.asOf),editionYear=latestMatchDate().slice(0,4);
    panel.replaceChildren(...team.members.map(member=>squadPlayerCard(member,team.team,query,careerMap,editionYear)));
    panel.dataset.cardsReady='1';
   };
