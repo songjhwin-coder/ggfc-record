@@ -526,29 +526,11 @@
     --dash-gold-text:var(--ggfc-hybrid-gold-text);
     --dash-gold-tint:color-mix(in srgb,var(--dash-gold) 18%,var(--dash-paper));
   }
-  html:not([data-theme="dark"]) #mainContent #v-dash > .dashboard-main-head {
-    padding:14px 16px;
-    margin-bottom:16px;
-    background:var(--dash-paper);
-    border-radius:12px;
-  }
-  html:not([data-theme="dark"]) #mainContent #v-dash > .dashboard-main-head::before {
-    color:var(--dash-gold-text);
-  }
-  html:not([data-theme="dark"]) #mainContent #v-dash > .dashboard-main-head::after {
-    background:none;
-    border-color:transparent;
-  }
-  html:not([data-theme="dark"]) #mainContent #v-dash :is(.dashboard-main-head h2,#dashResultHeader .dashboard-result-league,#dashLeagueSummaryTitle) {
+  html:not([data-theme="dark"]) #mainContent #v-dash :is(#dashResultHeader .dashboard-result-league,#dashLeagueSummaryTitle) {
     color:var(--dash-ink);
   }
-  html:not([data-theme="dark"]) #mainContent #v-dash :is(.dashboard-main-head p,#dashResultHeader .dashboard-result-date) {
+  html:not([data-theme="dark"]) #mainContent #v-dash #dashResultHeader .dashboard-result-date {
     color:var(--dash-muted);
-  }
-  html:not([data-theme="dark"]) #mainContent #v-dash #dashResultHeader {
-    background:var(--dash-paper);
-    padding:12px 14px;
-    border-radius:10px;
   }
   html:not([data-theme="dark"]) #mainContent #v-dash .dashboard-result-round {
     background:var(--dash-gold);
@@ -757,23 +739,16 @@
 
 /* Keep the league summary and matchday list compact on the live Overview. */
 @media screen {
-  #mainContent #v-dash > :is(.card,.dashboard-main-head),
+  #mainContent #v-dash > .card,
   #mainContent #v-dash :is(.dashboard-ranking-grid>.ranking-card,.dashboard-ranking-side>.ranking-card) {
     border:0;
     box-shadow:none;
   }
   #mainContent #v-dash .ranking-card::before {content:none}
-  #mainContent #v-dash :is(#dashResultHeader,#exportDayDetailsSection,#exportTeamStandingSection) {
+  #mainContent #v-dash :is(#exportDayDetailsSection,#exportTeamStandingSection) {
     border:1px solid var(--ggfc-hybrid-border,var(--border));
     border-radius:12px;
     box-shadow:none;
-  }
-  #mainContent #v-dash #dashResultHeader {
-    position:relative;
-    isolation:isolate;
-    overflow:hidden;
-    background-color:var(--ggfc-hybrid-white,var(--canvas));
-    background-image:none;
   }
   #mainContent #v-dash #exportTeamStandingSection {padding:8px}
   #mainContent #v-dash #exportDayDetailsSection .ground-fixture .fixture-team-name {box-shadow:none}
@@ -954,17 +929,9 @@
 
 }
 
-/* Reuse the home monogram as a decoration on live menu screens. */
 @media screen {
   html.ggfc-mobile {background-color:var(--ggfc-chrome-edge)}
   #mainContent .view:not(#v-home,#v-dash,#v-closed,.swipe-page) {position:relative}
-  #mainContent :is(#dashResultHeader,.view:not(#v-home,#v-dash,#v-closed))::after {
-    content:"";position:absolute;inset:0 0 auto auto;pointer-events:none;
-    width:min(42%,240px);height:110px;
-    background:var(--ggfc-monogram) right -18px center / contain no-repeat;
-    opacity:.10;
-  }
-  #mainContent #v-dash #dashResultHeader::after {height:100%;z-index:-1;opacity:.15}
   .ggfc-mobile #mainContent #v-dash .dashboard-date-controls {
     max-width:420px;
     margin-inline:auto;
@@ -998,5 +965,78 @@
   .ggfc-mobile #mainContent #v-dash .record-attendance-toggle[aria-expanded="false"] ~ :is(br,.squad-names) {display:none}
   .ggfc-mobile #mainContent #v-dash .record-attendance-toggle:focus-visible {
     outline:2px solid currentColor;outline-offset:-2px;
+  }
+}
+
+/* Page headers share the Hall of Fame framing and keep each view's own content. */
+@media screen {
+  #mainContent {
+    --ggfc-head-paper:var(--ggfc-hybrid-white,var(--canvas));
+    --ggfc-head-ink:var(--ggfc-hybrid-black,var(--text));
+    --ggfc-head-muted:var(--ggfc-hybrid-muted,var(--text2));
+    --ggfc-head-line:var(--ggfc-hybrid-border,var(--border));
+    --ggfc-head-tint:color-mix(in srgb,#C39E6D 13%,var(--ggfc-head-paper));
+  }
+  #mainContent :is(.view>.head,#v-home .home-intro,#v-manager .manager-view-head,#v-dash #dashResultHeader) {
+    position:relative;
+    isolation:isolate;
+    overflow:hidden;
+    min-width:0;
+    min-height:145px;
+    padding:20px clamp(15px,4vw,36px);
+    border:1px solid var(--ggfc-head-line);
+    border-radius:16px;
+    box-shadow:none;
+    background:radial-gradient(ellipse at right,var(--ggfc-head-tint),transparent 60%),var(--ggfc-head-paper);
+    color:var(--ggfc-head-ink);
+  }
+  #mainContent :is(.view>.head,#v-manager .manager-view-head) {
+    display:grid!important;
+    align-content:center;
+    justify-items:start;
+    gap:5px;
+    margin:0 0 15px;
+    padding-inline-end:clamp(64px,17vw,165px);
+  }
+  #mainContent .view>.at-hall-head {padding-inline-end:clamp(90px,21vw,225px)}
+  #mainContent .view>.head::before {content:none}
+  #mainContent :is(.view>.head,#v-home .home-intro,#v-manager .manager-view-head,#v-dash #dashResultHeader)::after {
+    content:"";
+    position:absolute;
+    inset:0 0 0 auto;
+    z-index:-1;
+    width:min(42%,240px);
+    height:100%;
+    border:0;
+    border-radius:0;
+    transform:none;
+    background:var(--ggfc-monogram) right -18px center / contain no-repeat;
+    opacity:.13;
+    pointer-events:none;
+  }
+  #mainContent :is(.view>.head h2,#v-manager .manager-view-head h1,#v-dash #dashLeagueSummaryTitle) {
+    margin:0;
+    padding:0;
+    border:0;
+    color:var(--ggfc-head-ink);
+    background:none;
+    font-size:clamp(22px,3.8vw,37px);
+    line-height:1.2;
+    overflow-wrap:anywhere;
+  }
+  #mainContent :is(.view>.head>p,#v-dash #dashResultHeader .dashboard-result-date) {
+    margin:0;
+    color:var(--ggfc-head-muted);
+    font-size:clamp(12px,2vw,14px);
+    line-height:1.5;
+  }
+  #mainContent #v-dash #dashResultHeader .dashboard-result-league {color:var(--ggfc-head-ink)}
+  #mainContent #v-dash .dashboard-head-row {gap:8px;padding-inline:4px}
+  #mainContent #v-dash #dashSub {margin:0;color:var(--ggfc-head-muted);font-size:13px}
+  @media(max-width:820px) {
+    #mainContent :is(.view>.head,#v-home .home-intro,#v-manager .manager-view-head,#v-dash #dashResultHeader) {
+      min-height:109px;
+      padding-block:12px;
+    }
   }
 }

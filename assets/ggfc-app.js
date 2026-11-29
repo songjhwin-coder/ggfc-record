@@ -7164,15 +7164,17 @@ function renderActiveView(v,options={}){
     if(document.getElementById('playerCardMask')?.classList.contains('on'))closePlayerCard();
   }
   if(activeView==='abilityaudit'&&next!==activeView)window.GGFCAbilityAudit?.stop(true);
+  const openingAllTime=next==='alltime'&&activeView!==next;
+  if(openingAllTime)atState.scope=AT_DEFAULT_SCOPE;
   activeView=next;syncMenuNavigation();selectMenuView(next);
   const deferred=options.interactive&&deferredMemberViews.has(next);
-  if((options.swipePrepared||deferred)&&mobilePageSwipe?.isPrepared(next))return;
+  if(!openingAllTime&&(options.swipePrepared||deferred)&&mobilePageSwipe?.isPrepared(next))return;
   if(deferred){deferMenuRender(next);return;}
   renderMenuContent(next);
   mobilePageSwipe?.rendered(next);
 }
 // Analysis assets are requested only by an administrator opening this menu.
-const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=37f06234bb10fd67',css:'assets/ggfc-ability-audit.css?v=7d12106e52d3279e',worker:'assets/ggfc-ability-audit-worker.js?v=ce3169343aa71988'};
+const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=a6fc73717da40a45',css:'assets/ggfc-ability-audit.css?v=7d12106e52d3279e',worker:'assets/ggfc-ability-audit-worker.js?v=ce3169343aa71988'};
 let abilityAuditLoader=null;
 function renderAbilityAudit(){
  const root=document.getElementById('abilityAuditRoot');

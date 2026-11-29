@@ -1,6 +1,7 @@
 /* Historical snapshots: independent of active roster, league filters and career ratings. */
 const AT_METRICS=[{key:'goals',label:'통합 득점',unit:'골'},{key:'games',label:'통합 경기수',unit:'경기'},{key:'titles',label:'통합 우승',unit:'회'},{key:'league',label:'리그 우승',unit:'회'},{key:'fa',label:'FA컵 우승',unit:'회'},{key:'champs',label:'챔스 우승',unit:'회'}];
-const atState={metric:'goals',search:'',scope:'total'};
+const AT_DEFAULT_SCOPE='historicTeamTitles';
+const atState={metric:'goals',search:'',scope:AT_DEFAULT_SCOPE};
 function atHeader(v){return String(v||'').normalize('NFKC').replace(/\s/g,'');}
 const AT_AWARD_SHEETS={
  winningManagers:{name:'18~25 우승감독',label:'우승감독',subtitle:'대회별 우승 횟수',columns:{
@@ -124,9 +125,9 @@ function bestManagerAwardNote(name){
  return gallondorRecordNote(name)?name:'';
 }
 const AT_AWARD_PORTRAITS=new Set(['신인철','이준일','김범준','김용호','남진전','신성민','이성진','강동훈','진기현','김호진']);
-function allTimeAwardPerson(name){
+function allTimeAwardPerson(name,{useBundledPhoto=true}={}){
  const key=normalizePlayerMatchKey(name);
- const photo=AT_AWARD_PORTRAITS.has(key)?'assets/ggfc-award-photos/'+encodeURIComponent(key)+'.png':'';
+ const photo=useBundledPhoto&&AT_AWARD_PORTRAITS.has(key)?'assets/ggfc-award-photos/'+encodeURIComponent(key)+'.png':'';
  return '<span class="at-award-person">'+historicalPersonPhoto(name,photo)+'<span>'+esc(name)+'</span></span>';
 }
 function atValue(v){return v==null?'—':Number(v).toLocaleString('ko-KR');}
@@ -186,7 +187,10 @@ function allTimeTeamTitlesHtml(rows){
   teams.get(key).rows.push(row);
  }
  const ordered=[...teams.values()].sort((a,b)=>b.rows.length-a.rows.length||compareNamesKo(teamDisplayName(a.name),teamDisplayName(b.name)));
- const crests='<ul class="at-title-crests" aria-label="우승팀">'+ordered.map(team=>'<li>'+teamChip(team.name)+'</li>').join('')+'</ul>';
+ const crests='<ul class="at-title-crests" aria-label="우승팀">'+ordered.map(team=>{
+  const name=esc(teamDisplayName(team.name)),logo=teamLogo(team.name);
+  return '<li>'+(logo?'<img class="team-logo-sm" src="'+esc(logo)+'" alt="'+name+'">':'<span class="at-crest-fallback">'+name+'</span>')+'</li>';
+ }).join('')+'</ul>';
  return crests+'<div class="at-title-teams" aria-label="팀별 우승기록">'+ordered.map(team=>{
   const groups=new Map(AT_TEAM_TITLE_COMPETITIONS.map(({label})=>[label,[]]));
   for(const row of team.rows){
@@ -217,7 +221,7 @@ function allTimeAwardsHtml(kind){
   (admin?'<p>데이터 관리에서 「'+sheet.name+(isChampionship?'」 또는 「우승기록':'')+'」 시트가 포함된 엑셀을 업로드하세요.</p>':'')+'</section>';
  const head='<div class="at-table-caption at-award-caption at-hall-panel-title"><h3>'+sheet.label+'</h3><span>'+esc(recent.length?(archive.length?sheet.name+' · 우승기록':'우승기록'):sheet.name)+' 시트</span></div>';
  if(kind==='historicTeamTitles')return head+allTimeTeamTitlesHtml(rows);
- let columns,display;
+ let columns,display,bestIndex=-1;
  if(kind==='winningManagers'){
   columns=['감독','정규리그','FA컵','챔스','합계'];
   display=managers.map(row=>[allTimeAwardPerson(row.name),atValue(row.league),atValue(row.fa),atValue(row.champs),'<b>'+atValue(row.total)+'</b>']);
@@ -225,10 +229,11 @@ function allTimeAwardsHtml(kind){
   columns=['연도','반기','감독','코치'];
   const recipient=name=>{
    const note=bestManagerAwardNote(name);
-   return note?'<span class="at-award-pending">'+esc(note)+'</span>':allTimeAwardPerson(name);
+   return note?'<span class="at-award-pending">'+esc(note)+'</span>':allTimeAwardPerson(name,{useBundledPhoto:false});
   };
-  display=rows.slice().sort((a,b)=>b.year-a.year||normHalf(b.half).localeCompare(normHalf(a.half))).map(row=>
-   [esc(row.year),esc(halfLabel(normHalf(row.half))),recipient(row.director),recipient(row.coach)]);
+  const ordered=rows.slice().sort((a,b)=>b.year-a.year||normHalf(b.half).localeCompare(normHalf(a.half)));
+  bestIndex=ordered.findIndex(row=>!bestManagerAwardNote(row.director));
+  display=ordered.map(row=>[esc(row.year),esc(halfLabel(normHalf(row.half))),recipient(row.director),recipient(row.coach)]);
  }else{
   columns=['연도','수상자','비고'];
   display=rows.slice().sort((a,b)=>b.year-a.year).map(row=>{
@@ -238,8 +243,14 @@ function allTimeAwardsHtml(kind){
  }
  const table='<div class="at-table-wrap at-award-wrap" tabindex="0" role="region" aria-label="'+sheet.label+' 표"><table class="at-table at-award-table" data-at-award="'+kind+'">'+
   '<thead><tr>'+columns.map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead>'+
-  '<tbody>'+display.map(row=>'<tr>'+row.map((cell,index)=>index===0?'<th scope="row">'+cell+'</th>':'<td>'+cell+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
- if(kind==='bestManagers')return head+table;
+  '<tbody>'+display.map((row,i)=>'<tr'+(i===bestIndex?' class="at-award-highlight"':'')+'>'+row.map((cell,index)=>index===0?'<th scope="row">'+cell+'</th>':'<td>'+cell+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+ if(kind==='bestManagers'){
+  if(bestIndex<0)return head+table;
+  const [year,half,director]=display[bestIndex];
+  const feature='<article class="at-award-feature" aria-label="최근 베스트 감독"><div class="at-award-feature-main">'+
+   '<span class="at-award-feature-tag">'+year+'년 '+half+' · 베스트 감독</span>'+director+'</div></article>';
+  return head+'<div class="at-award-layout">'+feature+table+'</div>';
+ }
  const note=kind==='winningManagers'&&display.length<rows.length+recent.filter(row=>row.field).length?'<p class="at-footnote">같은 이름의 감독 기록이 여러 행에 있으면 대회별 횟수를 합산합니다.</p>':'';
  const feature='<article class="at-award-feature" aria-label="'+sheet.label+' 대표 기록">'+
   '<div class="at-award-feature-main"><span class="at-award-feature-tag">'+
@@ -406,9 +417,11 @@ function leadershipRoleHtml(member){
 function renderLeadership(){
  const root=document.getElementById('leadershipContent');if(!root)return;
  const view=leadershipView(),current=view.current,unique=new Set(view.rows.flatMap(r=>r.members.map(m=>normalizePlayerMatchKey(m.player))));
+ document.getElementById('leadershipHeadDescription').textContent=current?
+  current.period+' · '+current.term+' 운영진이 함께합니다.':'GGFC를 함께 만들어 온 역대 운영진을 소개합니다.';
  if(!view.rows.length){root.innerHTML='<div class="at-empty"><b>등록된 운영진 이력이 없습니다.</b><p>역대 운영진 시트가 포함된 통합 Excel을 업로드하면 표시됩니다.</p></div>';return;}
  const kpis=[['현재 운영기수',current?.term||'확인 필요'],['현재 운영진',current?current.members.length+'명':'—'],['운영 이력',view.rows.length+'개 기수'],['함께한 운영진',unique.size+'명']];
- root.innerHTML='<div class="lh-hero"><div><span>GGFC · PEOPLE BEHIND THE CLUB</span><h3>함께 만든 시간, 이어가는 GGFC</h3><p>'+esc(current?current.period+' · '+current.term+' 운영진이 함께합니다.':'등록된 운영진 이력을 최신 운영년도 순으로 표시합니다.')+'</p></div><div class="lh-hero-mark" aria-hidden="true">GGFC</div></div>'+(admin?'<div class="lh-kpis">'+kpis.map(([label,value])=>'<div><span>'+label+'</span><strong>'+esc(value)+'</strong></div>').join('')+'</div>':'')+'<div class="lh-history">'+view.rows.map(r=>{
+ root.innerHTML=(admin?'<div class="lh-kpis">'+kpis.map(([label,value])=>'<div><span>'+label+'</span><strong>'+esc(value)+'</strong></div>').join('')+'</div>':'')+'<div class="lh-history">'+view.rows.map(r=>{
   const active=r===current,status=active?'진행 중':r.start>view.year?'예정':'역대 운영진';
   return '<section class="lh-term '+(active?'is-current':'')+'"><header><div><span class="lh-term-label">'+esc(r.period)+'</span><h3>'+esc(r.term)+' 운영진</h3></div><span class="lh-status">'+status+'</span></header><div class="lh-members">'+r.members.map(m=>'<article class="lh-person">'+historicalPersonPhoto(m.player)+'<div>'+leadershipRoleHtml(m)+'<h4>'+esc(m.player)+'</h4></div></article>').join('')+'</div></section>';
  }).join('')+'</div>'+(admin?'<p class="note">역대 운영진 시트의 운영년도·기수·이름(직무)를 읽습니다. 사진은 선수명단과 역대기록의 동일 이름으로 연결합니다. 운영년도 2026~는 종료년도 미정이며 현재 연도에 해당하는 최신 기수를 진행 중으로 표시합니다. 명단이 없는 행은 표시하지 않습니다.</p>':'');
