@@ -5,8 +5,18 @@ function mobileAbilityCards(rows,prevMap){
     return '<article class="member-card"><header><div>'+playerCardLink(r.player,playerFaceChip(r.player,false,r.info?.year||abilityYear),Object.assign({},r.info,{asOf:r.cutoffDate,allCompetitions:true}))+'<p>'+esc(teamDisplayName(r.team||''))+'</p></div><div class="member-ovr"><small>CURRENT</small>'+abilityScoreWithDelta(r.currentOvr,p.currentOvr)+'</div></header><div class="member-card-foot ability-mobile-meta">BASE '+fmtAbility(r.baseOvrRaw)+' · '+esc(f.status.icon)+' FORM '+abilityFormValue(f)+' · '+Math.round(r.ovrProgress)+'%</div>'+longFormBadge(r)+mobileMetrics([['PAC',abilityScoreWithDelta(r.pac,p.pac)],['DRI',abilityScoreWithDelta(r.dri,p.dri)],['SHO',abilityScoreWithDelta(r.sho,p.sho)],['DEF',abilityScoreWithDelta(r.def,p.def)],['PAS',abilityScoreWithDelta(r.pas,p.pas)],['PHY',abilityScoreWithDelta(r.phy,p.phy)]])+'<div class="member-card-foot">'+(r.measured?'SoccerBee '+esc(r.sbDate):'SoccerBee 68P · PROVISIONAL')+' · 출석 '+r.summary.att+'R · 결석 '+num(r.absence?.rounds)+'R</div></article>';
   }).join('')+'</div>';
 }
-// Compatibility hook used by the shared view renderer; navigation now lives in the topbar/sidebar.
-function syncMobileNav(v){}
+function syncMobileNav(id){
+ const top=document.getElementById('ggfcTopbar'), name=document.getElementById('topMenuPageName');
+ const isMobile=document.documentElement.classList.contains('ggfc-mobile');
+ const label=id==='closed'?'GGFC':menuLabel(id);
+ document.getElementById('topBrandHome').setAttribute('aria-label',isMobile?label+' · 첫 화면으로 이동':'첫 화면으로 이동');
+ name.textContent=label;
+ if(top.dataset.menuPage===id)return;
+ top.dataset.menuPage=id;
+ const icon=menuHeaderIcon(id);
+ document.getElementById('topMenuIcon').replaceChildren(...(icon?[icon.cloneNode(true)]:[]));
+ document.getElementById('topMenuArt').replaceChildren(...(icon?[icon.cloneNode(true)]:[]));
+}
 function mobileSwipeSettings(raw=DB.settings?.mobileSwipe){
   return {enabled:raw?.enabled!==false,sensitivity:['low','normal','high'].includes(raw?.sensitivity)?raw.sensitivity:'normal'};
 }
@@ -283,6 +293,7 @@ function initMemberUI(){
     closeMemberSidebar(true,true);
     const focusInSidebar=panel.contains(document.activeElement);
     document.documentElement.classList.toggle('ggfc-mobile',!!mobile);
+    syncMobileNav(canonicalMenu(activeView));
     if(mobile && focusInSidebar) toggle.focus();
     closeMemberSidebar(false,true);
     if(keepPinnedOpen)openMemberSidebar();

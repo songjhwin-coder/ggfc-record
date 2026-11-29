@@ -4437,6 +4437,7 @@ function renderDashboardResultHeader(date){
   const logos=secondary?'<img class="dashboard-result-secondary-logo" src="'+esc(secondary)+'" alt="추가 헤더 로고">':'';
   root.innerHTML=(logos?'<div class="dashboard-result-logos">'+logos+'</div>':'')+'<div class="dashboard-result-header-copy"><div class="dashboard-result-league">'+esc(info.year)+' '+esc(info.brand)+'</div><div class="dashboard-result-title-row"><h3 class="sec-t" id="dashLeagueSummaryTitle">'+esc(info.half?info.half+' 경기결과':'경기결과')+'</h3>'+(info.date?'<span class="dashboard-result-round">'+esc(info.round)+'</span>':'')+'</div><div class="dashboard-result-date" id="dashLeagueSummaryDate">'+esc(info.dateText)+'</div></div>';
   root.querySelectorAll('img').forEach(img=>img.addEventListener('error',()=>{img.hidden=true;},{once:true}));
+  decorateMenuHeader(root,'dash');
 }
 function renderLeagueSummary(){
   ensureDashboardDate();
@@ -7019,6 +7020,63 @@ function applyMenuStartup(){
  if(!menuStartupPending)return;menuStartupPending=false;
  activeView=initialMenuView();history.replaceState(null,'','#'+activeView);
 }
+const MENU_HEADER_COPY={
+ home:['',''],
+ dash:['',''],
+ squad:['TEAM SQUAD','팀 전력, 감독·코치와 스쿼드 이력을 확인하세요.'],
+ insights:['MATCHDAY RECORDS','경기일별 주요 기록과 새로 세운 기록을 확인하세요.'],
+ interleague:['INTERLEAGUE','슈퍼·챌린지리그의 맞대결 전적을 비교하세요.'],
+ player:['PLAYER ROSTER','선수별 출석과 경기 기록을 확인하세요.'],
+ goalkeeper:['GOALKEEPER RANKING','골레이로의 실점과 선방 기록을 비교하세요.'],
+ ability:['PLAYER RATINGS','선수별 현재 OVR과 최근 능력치 변화를 확인하세요.'],
+ chem:['PLAYER CHEMISTRY','최고의 파트너를 찾고 선수들의 기록을 비교하세요.'],
+ best5:['WEEKLY BEST 5','경기일별 베스트 5와 리그별 활약을 확인하세요.'],
+ maker:['TEAM MAKER','참석 선수로 팀을 편성하고 전술을 구성하세요.'],
+ leadership:['LEADERSHIP',''],
+ manager:['MANAGER RECORDS','시즌별 감독의 전적과 우승 이력을 확인하세요.'],
+ team:['TEAM STANDINGS','팀별 승점, 승무패와 득실을 확인하세요.'],
+ menus:['MENU SETTINGS','메뉴의 공개 여부와 표시 순서를 관리합니다.'],
+ photos:['PLAYER PHOTOS','앱에 표시할 선수 사진을 관리합니다.'],
+ cardsettings:['PLAYER CARDS','선수카드의 등급과 디자인을 설정합니다.'],
+ screensettings:['DISPLAY SETTINGS','앱 테마와 화면에 표시할 로고를 설정합니다.'],
+ soccerbeeroster:['SOCCERBEE MEASUREMENTS','라운드별 측정 대상과 완료 여부를 관리합니다.'],
+ counterreviews:['SHARED MATCH RECORDS','선수별 공유 저장 참여율과 대진별 내역을 확인합니다.'],
+ abilityguide:['RATING GUIDE','능력치 계산 구조와 적용 요율을 확인합니다.'],
+ abilityaudit:['RATING ANALYSIS','선수의 능력치가 변한 이유를 확인합니다.'],
+ abilitycfg:['RATING SETTINGS','능력치 계산 기준과 적용 범위를 설정합니다.'],
+ rep:['REPRESENTATIVE POINTS','반기별 구간과 승점 방식을 설정합니다.'],
+ data:['DATA MANAGEMENT','엑셀 기록지를 업로드하고 공유 기록을 관리합니다.'],
+ thumbnail:['YOUTUBE THUMBNAILS','경기 결과로 유튜브 썸네일을 만듭니다.']
+};
+function menuHeaderIcon(id){
+ const iconId=id==='alltime'?'best5':id;
+ return document.querySelector('#tabs button[data-v="'+iconId+'"] .sidebar-menu-icon');
+}
+function decorateMenuHeader(header,id){
+ const copy=MENU_HEADER_COPY[id];
+ if(!header||!copy||header.querySelector(':scope > .menu-header-art'))return;
+ const icon=menuHeaderIcon(id);
+ if(!icon)return;
+ const [kicker,description]=copy;
+ const art=document.createElement('span');
+ art.className='menu-header-art';
+ art.setAttribute('aria-hidden','true');
+ art.setAttribute('data-export-ignore','');
+ art.append(icon.cloneNode(true));
+ if(kicker){
+  const label=document.createElement('span');
+  label.className='menu-header-kicker';
+  label.textContent=kicker;
+  header.prepend(label);
+ }
+ if(description){
+  const summary=document.createElement('p');
+  summary.className='menu-header-description';
+  summary.textContent=description;
+  header.append(summary);
+ }
+ header.append(art);
+}
 let menuNavigationSignature="";
 function syncMenuNavigation(){
  const nav=navigationSettings(),tabs=document.getElementById('tabs'),adminTitle=tabs.querySelector('.sidebar-admin-title');
@@ -7037,7 +7095,9 @@ function syncMenuNavigation(){
  });
  document.querySelectorAll('section.view').forEach(el=>{
   const v=el.id.replace(/^v-/,''),id=canonicalMenu(v);el.hidden=v==='closed'?false:!menuViewAllowed(v);
-  const heading=el.querySelector('.head h2');if(heading){if(!heading.dataset.originalHeading)heading.dataset.originalHeading=heading.textContent;heading.textContent=nav.labels[id]||heading.dataset.originalHeading;}
+  const header=el.querySelector(':scope > .head, :scope > .home-layout > .home-intro');
+  const heading=header?.querySelector('h1,h2');if(heading){if(!heading.dataset.originalHeading)heading.dataset.originalHeading=heading.textContent;heading.textContent=nav.labels[id]||heading.dataset.originalHeading;}
+  decorateMenuHeader(header,id);
  });
  const general=tabs.querySelector('.sidebar-group-title');if(general)general.hidden=!admin&&!MEMBER_MENUS.some(m=>memberMenuAvailable(m.id));
  const temp=tabs.querySelector('.sidebar-temp-title');if(temp)temp.hidden=true;

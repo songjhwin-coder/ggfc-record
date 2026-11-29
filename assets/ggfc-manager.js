@@ -279,7 +279,7 @@ window.GGFCManagers=(()=>{
       '</select></label>'+(director?'<label for="managerSelect">감독 선택<select id="managerSelect">'+
         rows.map(row=>'<option value="'+esc(row.id)+'"'+(row.id===selected?' selected':'')+'>'+esc(row.name)+'</option>').join('')+
         '</select></label><button class="btn" type="button" data-manager-save>카드 PNG 저장</button>':'')+'</div>';
-    root.innerHTML='<header class="manager-view-head"><h1 id="managerTitle">'+esc(menuLabel('manager'))+'</h1></header>'+controls+
+    root.innerHTML=controls+
       (director?cardHtml(director,hasTitles)+recordHtml(director,hasTitles)+
         '<details class="manager-method"><summary>집계 기준</summary><p>경기일 팀 스쿼드의 감독을 기준으로 선택 시즌의 완료 경기를 집계합니다. 승률은 승리 경기 ÷ 담당 경기이며, 승점은 경기별 승점에서 삭감을 뺀 합계입니다. 감독 득점은 해당 팀을 맡았던 경기에서 본인 이름으로 등록된 득점입니다.</p>'+
         '<p>팀 출석률은 출석 기록이 있는 담당 경기에서 스쿼드 구성원의 출석 합계 ÷ 스쿼드 인원 합계입니다. 본인 출석률은 같은 경기에서 감독 본인이 출석한 비율입니다.</p>'+
