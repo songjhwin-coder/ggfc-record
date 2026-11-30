@@ -25,6 +25,11 @@ window.GGFCManagers=(()=>{
     const clamp=(value,max)=>Math.max(0,Math.min(max,value));
     const earned=new Set(d.titles.map(titleScoreKey));
     const rank=d.bestConfirmed;
+    const pending=d.best?.provisional?d.best:null;
+    const rankNote=[
+      rank?rank.year+' '+halfLabel(rank.half)+' '+rank.rank+'위 / '+rank.teamCount+'팀':'확정된 반기 순위 없음',
+      pending?pending.year+' '+halfLabel(pending.half)+' '+pending.rank+'위 잠정 ('+pending.pendingReasons.join(' · ')+')':''
+    ].filter(Boolean).join(' / ');
     const perGame=d.games?d.points/d.games:null;
     const goalDifference=d.games?(d.gf-d.ga)/d.games:null;
     const hasAttendance=d.games>0&&d.attendanceGames/d.games>=minimumAttendanceCoverage;
@@ -36,8 +41,8 @@ window.GGFCManagers=(()=>{
     const items=[
       ...titleWeights.map(item=>({...item,value:registeredTitles.has(item.id)?(earned.has(item.id)?item.max:0):null})),
       {id:'points',label:'경기당 승점',max:pointsMax,value:perGame===null?null:clamp(pointsMax*perGame/3,pointsMax),note:perGame===null?'':perGame.toFixed(2)+'점/경기'},
-      {id:'rank',label:'반기 최고 순위',max:10,value:rank&&rank.teamCount>1?10*(rank.teamCount-rank.rank)/(rank.teamCount-1):null,
-        note:rank?halfLabel(rank.half)+' '+rank.rank+'위 / '+rank.teamCount+'팀':'확정된 반기 순위 없음'},
+      {id:'rank',label:'확정 반기 최고 순위',max:10,value:rank&&rank.teamCount>1?10*(rank.teamCount-rank.rank)/(rank.teamCount-1):null,
+        note:rankNote},
       percentage('win','승률',10,d.W,d.games),
       percentage('team','팀 출석률',15,d.teamPresent,hasAttendance?d.teamSlots:0,attendanceNote),
       percentage('person','감독 본인 출석률',5,d.personalPresent,hasAttendance?d.attendanceGames:0,attendanceNote),
@@ -48,6 +53,7 @@ window.GGFCManagers=(()=>{
     const notices=[];
     if(d.games<minimumGames)notices.push('담당 '+d.games+'경기');
     if(seasonInProgress)notices.push('시즌 진행 중');
+    else if(pending)notices.push('순위 확정 대기');
     if(items.some(item=>item.value===null))notices.push('미집계 항목 있음');
     return {items,total:available.length?available.reduce((sum,item)=>sum+item.value,0):null,notices};
   }
@@ -217,8 +223,12 @@ window.GGFCManagers=(()=>{
           if(!latest.has(team)||date>=normDate(latest.get(team).date))latest.set(team,match);
         }
       }
-      const provisional=end>today||ranking.detail.segments.some(segment=>segment.enabled&&segment.inQuery&&
+      const unfinished=ranking.detail.segments.filter(segment=>segment.enabled&&segment.inQuery&&
         segment.mode==='REP'&&segment.start<=today&&!segment.complete);
+      const pendingReasons=[];
+      if(end>today)pendingReasons.push('반기 종료일 '+end+' 미도래');
+      if(unfinished.length)pendingReasons.push('대표승점 '+unfinished.map(segment=>segment.index).join('·')+'구간 미확정');
+      const provisional=pendingReasons.length>0;
       ranking.teams.forEach((team,i)=>{
         const match=latest.get(team.team);
         if(!match)return;
@@ -229,7 +239,7 @@ window.GGFCManagers=(()=>{
         const best=manager.best;
         const preferredTie=best&&rank===best.rank&&
           ((best.provisional&&!provisional)||(best.provisional===provisional&&date>best.date));
-        const placement={rank,date,year,half,points:team.representative,provisional,teamCount:ranking.teams.length};
+        const placement={rank,date,year,half,points:team.representative,provisional,pendingReasons,teamCount:ranking.teams.length};
         if(!best||rank<best.rank||preferredTie)manager.best=placement;
         const confirmed=manager.bestConfirmed;
         if(!provisional&&placement.teamCount>1&&(!confirmed||rank<confirmed.rank||(rank===confirmed.rank&&date>confirmed.date))){
@@ -362,7 +372,7 @@ window.GGFCManagers=(()=>{
         '<p>최고 순위는 조회 범위에서 상반기와 하반기 팀 순위를 비교해 가장 높은 순위를 표시합니다. 반기별로 확정된 대표승점과 개별승점을 합산하며, 동점이면 누적 참석수와 누적 승점을 적용합니다. 순위는 팀의 반기 마지막 경기 담당 감독에게 연결됩니다. 진행 중이거나 대표승점 미확정 구간이 남으면 잠정으로 표시하고, 순위가 같으면 확정된 반기를 우선합니다.</p>'+
         '<p>우승은 엑셀 우승기록 시트의 날짜와 감독 기준입니다.</p>'+
         '<h3>시즌 감독 점수</h3><p>상·하반기 정규리그 우승 각 10점, 챔스와 FA컵 우승 각 7점입니다. 한 감독의 같은 부문 우승은 시즌에 한 번 반영됩니다. 우승자가 등록된 부문에서 우승하지 않으면 0점이며, 기록이 없는 부문은 미집계로 표시합니다.</p>'+
-        '<p>경기당 승점 3점은 '+pointsMax+'점 만점입니다. 확정된 반기 최고 순위는 1위 10점부터 최하위 0점까지 균등 배점합니다. 경기당 득실차 0골은 5점이며 1골당 2.5점을 더하거나 뺍니다. 두 경기당 지표는 각각 0~'+pointsMax+'점과 0~10점으로 제한합니다.</p>'+
+        '<p>경기당 승점 3점은 '+pointsMax+'점 만점입니다. 확정 반기 최고 순위는 반기 종료일이 지났고 대표승점 구간이 확정된 반기만 대상으로 계산합니다. 1위는 10점, 최하위는 0점이며 순위에 따라 균등 배점합니다. 최고 순위가 잠정이면 확정 대기 이유를 함께 표시합니다. 우승기록은 별도의 우승 점수에 반영합니다. 경기당 득실차 0골은 5점이며 1골당 2.5점을 더하거나 뺍니다. 두 경기당 지표는 각각 0~'+pointsMax+'점과 0~10점으로 제한합니다.</p>'+
         '<p>승률, 팀 출석률, 본인 출석률은 해당 시즌 실제 비율에 각각 10점, 15점, 5점을 곱해 계산합니다. 출석률 점수는 담당 경기 중 출석 기록이 있는 경기가 70% 이상일 때 집계합니다.</p>'+
         '<p>12경기 미만, 진행 중인 시즌, 일부 미집계 상태의 점수는 잠정입니다. 잠정 총점은 집계된 항목의 합계입니다.</p></details>':
         '<p class="note">선택한 시즌에 등록된 감독 기록이 없습니다.</p>');
