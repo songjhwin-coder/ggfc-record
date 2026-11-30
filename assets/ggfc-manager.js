@@ -6,17 +6,12 @@ window.GGFCManagers=(()=>{
   const championshipCount=()=>titleRows().length;
   const key=name=>normalizePlayerMatchKey(name);
   let selected='',season='',cached=null,exporting=false;
-  const minimumGames=12, minimumPeers=3, minimumAttendanceCoverage=.7;
+  const minimumGames=12, minimumAttendanceCoverage=.7, pointsMax=16;
   const titleWeights=[
     {id:'leagueH1',label:'정규리그 상반기 우승',max:10},
     {id:'leagueH2',label:'정규리그 하반기 우승',max:10},
-    {id:'champs',label:'챔스 우승',max:8},
-    {id:'fa',label:'FA컵 우승',max:8}
-  ];
-  const relativeWeights=[
-    {id:'win',label:'승률',max:10,numerator:'wins',denominator:'games',sample:'games'},
-    {id:'team',label:'팀 출석률',max:15,numerator:'teamPresent',denominator:'teamSlots',sample:'attendanceGames'},
-    {id:'person',label:'감독 본인 출석률',max:5,numerator:'personalPresent',denominator:'attendanceGames',sample:'attendanceGames'}
+    {id:'champs',label:'챔스 우승',max:7},
+    {id:'fa',label:'FA컵 우승',max:7}
   ];
 
   function titleScoreKey(title){
@@ -26,51 +21,26 @@ window.GGFCManagers=(()=>{
     return half?'league'+half:'';
   }
 
-  function relativeScore(metric,groups,director){
-    const {id,label,max,numerator,denominator,sample}=metric;
-    const hasSample=row=>row[denominator]>0&&(sample==='games'||row.attendanceGames/row.games>=minimumAttendanceCoverage);
-    const notes=[];
-    let weighted=0,samples=0,missing=false;
-    for(const [group,members] of groups){
-      const own=members.get(director.id);
-      if(!own)continue;
-      const league=leagueGroupLabel(group);
-      const peers=[...members.values()].filter(hasSample);
-      if(!hasSample(own)||peers.length<minimumPeers){
-        missing=true;
-        notes.push(league+' 미집계 ('+(!hasSample(own)?'출석 기록 부족':'비교 감독 '+peers.length+'명')+')');
-        continue;
-      }
-      let higher=0,tied=0;
-      for(const peer of peers){
-        const comparison=peer[numerator]*own[denominator]-own[numerator]*peer[denominator];
-        if(comparison>0)higher++;
-        if(comparison===0)tied++;
-      }
-      // Ties share the average of the occupied ranks, before rounding for display.
-      const averageRank=higher+(tied+1)/2;
-      const points=max*(peers.length-averageRank)/(peers.length-1);
-      weighted+=points*own[sample];
-      samples+=own[sample];
-      notes.push(league+' '+rate(own[numerator],own[denominator])+' · '+(tied>1?'공동 ':'')+(higher+1)+'위 / '+peers.length+'명 · '+scoreText(points)+'점');
-    }
-    if(director.unassignedLeagueGames)notes.push('소속 리그 미확인 '+director.unassignedLeagueGames+'경기');
-    return {id,label,max,value:samples?weighted/samples:null,note:notes.join(' / '),
-      incomplete:missing||director.unassignedLeagueGames>0};
-  }
-
-  function managerScore(d,groups,registeredTitles,seasonInProgress){
+  function managerScore(d,registeredTitles,seasonInProgress){
     const clamp=(value,max)=>Math.max(0,Math.min(max,value));
     const earned=new Set(d.titles.map(titleScoreKey));
     const rank=d.bestConfirmed;
     const perGame=d.games?d.points/d.games:null;
     const goalDifference=d.games?(d.gf-d.ga)/d.games:null;
+    const hasAttendance=d.games>0&&d.attendanceGames/d.games>=minimumAttendanceCoverage;
+    const attendanceNote=d.attendanceGames?'출석 기록률 '+rate(d.attendanceGames,d.games)+' · 기준 70%':'출석 기록 없음';
+    const percentage=(id,label,max,numerator,denominator,missingNote='')=>({
+      id,label,max,value:denominator>0?max*numerator/denominator:null,
+      note:denominator>0?rate(numerator,denominator):missingNote
+    });
     const items=[
       ...titleWeights.map(item=>({...item,value:registeredTitles.has(item.id)?(earned.has(item.id)?item.max:0):null})),
-      {id:'points',label:'경기당 승점',max:14,value:perGame===null?null:clamp(14*perGame/3,14),note:perGame===null?'':perGame.toFixed(2)+'점/경기'},
+      {id:'points',label:'경기당 승점',max:pointsMax,value:perGame===null?null:clamp(pointsMax*perGame/3,pointsMax),note:perGame===null?'':perGame.toFixed(2)+'점/경기'},
       {id:'rank',label:'반기 최고 순위',max:10,value:rank&&rank.teamCount>1?10*(rank.teamCount-rank.rank)/(rank.teamCount-1):null,
         note:rank?halfLabel(rank.half)+' '+rank.rank+'위 / '+rank.teamCount+'팀':'확정된 반기 순위 없음'},
-      ...relativeWeights.map(metric=>relativeScore(metric,groups,d)),
+      percentage('win','승률',10,d.W,d.games),
+      percentage('team','팀 출석률',15,d.teamPresent,hasAttendance?d.teamSlots:0,attendanceNote),
+      percentage('person','감독 본인 출석률',5,d.personalPresent,hasAttendance?d.attendanceGames:0,attendanceNote),
       {id:'difference',label:'경기당 팀 득실차',max:10,value:goalDifference===null?null:clamp(5+2.5*goalDifference,10),
         note:goalDifference===null?'':(goalDifference>0?'+':'')+goalDifference.toFixed(2)+'골/경기'}
     ];
@@ -78,7 +48,7 @@ window.GGFCManagers=(()=>{
     const notices=[];
     if(d.games<minimumGames)notices.push('담당 '+d.games+'경기');
     if(seasonInProgress)notices.push('시즌 진행 중');
-    if(items.some(item=>item.value===null||item.incomplete))notices.push('미집계 항목 있음');
+    if(items.some(item=>item.value===null))notices.push('미집계 항목 있음');
     return {items,total:available.length?available.reduce((sum,item)=>sum+item.value,0):null,notices};
   }
 
@@ -164,13 +134,13 @@ window.GGFCManagers=(()=>{
     const fixtures=wire.matches.filter(m=>inSeason(normDate(m.date)));
     const goalsByPlayer=analysisGoalLookup(fixtures);
     const directors=new Map(),attendance=new Map(),leagueSeasons=new Set(),rosters=new WeakMap();
-    const groups=new Map(),registeredTitles=new Set(),scoreSeason=viewSeason!=='ALL';
+    const registeredTitles=new Set(),scoreSeason=viewSeason!=='ALL';
     let seasonInProgress=false;
     const get=(name)=>{
       const id=key(name);
       if(!directors.has(id))directors.set(id,{id,name,teams:new Map(),opponents:new Map(),titles:[],best:null,
         games:0,W:0,D:0,L:0,points:0,gf:0,ga:0,goals:0,teamPresent:0,teamSlots:0,personalPresent:0,attendanceGames:0,
-        unassignedLeagueGames:0,bestConfirmed:null,score:null});
+        bestConfirmed:null,score:null});
       return directors.get(id);
     };
     for(const record of wire.attendance){
@@ -197,8 +167,7 @@ window.GGFCManagers=(()=>{
         const squad=squadAtMatch(match,team),name=matchDirector(squad);
         return {team,squad,manager:name?get(name):null};
       });
-      const leagueFixture=isLeagueFamilyComp(match.comp);
-      if(leagueFixture){
+      if(isLeagueFamilyComp(match.comp)){
         const half=matchHalfKey(match);
         if(half)leagueSeasons.add(date.slice(0,4)+'-'+half);
       }
@@ -214,33 +183,13 @@ window.GGFCManagers=(()=>{
         manager.goals+=goalsByPlayer(id,team,manager.name);
         addTeam(manager,team,date);
         const present=attendance.get(id)?.get(team);
-        let slots=0,teamPresent=0,personalPresent=0;
         if(present?.size){
           if(!rosters.has(squad))rosters.set(squad,new Set(squad.members.filter(p=>!isOwnGoalPlayer(p.player)).map(p=>key(p.player)).filter(Boolean)));
           const roster=rosters.get(squad);
-          slots=roster.size;
-          for(const name of roster)if(present.has(name))teamPresent++;
-          personalPresent=Number(present.has(manager.id));
-          manager.teamSlots+=slots;
-          manager.teamPresent+=teamPresent;
+          manager.teamSlots+=roster.size;
+          for(const name of roster)if(present.has(name))manager.teamPresent++;
           manager.attendanceGames++;
-          manager.personalPresent+=personalPresent;
-        }
-        if(scoreSeason&&leagueFixture){
-          const group=normalizeLeagueGroup(squad.group);
-          if(!group)manager.unassignedLeagueGames++;
-          else{
-            if(!groups.has(group))groups.set(group,new Map());
-            const members=groups.get(group);
-            if(!members.has(manager.id))members.set(manager.id,{games:0,wins:0,teamSlots:0,teamPresent:0,attendanceGames:0,personalPresent:0});
-            const record=members.get(manager.id);
-            record.games++;
-            record.wins+=Number(result==='W');
-            record.teamSlots+=slots;
-            record.teamPresent+=teamPresent;
-            record.attendanceGames+=Number(!!present?.size);
-            record.personalPresent+=personalPresent;
-          }
+          if(present.has(manager.id))manager.personalPresent++;
         }
         const opponent=sides[1-i].manager;
         if(opponent&&opponent.id!==manager.id){
@@ -298,7 +247,7 @@ window.GGFCManagers=(()=>{
     }
     for(const director of directors.values()){
       director.titles.sort((a,b)=>b.date.localeCompare(a.date));
-      if(scoreSeason)director.score=managerScore(director,groups,registeredTitles,seasonInProgress);
+      if(scoreSeason)director.score=managerScore(director,registeredTitles,seasonInProgress);
     }
     const result={years:cached.years,viewSeason,hasTitles:!!titles,rows:[...directors.values()].sort((a,b)=>b.games-a.games||compareNamesKo(a.name,b.name))};
     cached.views.set(viewSeason,result);
@@ -412,9 +361,9 @@ window.GGFCManagers=(()=>{
         '<p>팀 출석률은 출석 기록이 있는 담당 경기에서 스쿼드 구성원의 출석 합계 ÷ 스쿼드 인원 합계입니다. 본인 출석률은 같은 경기에서 감독 본인이 출석한 비율입니다.</p>'+
         '<p>최고 순위는 조회 범위에서 상반기와 하반기 팀 순위를 비교해 가장 높은 순위를 표시합니다. 반기별로 확정된 대표승점과 개별승점을 합산하며, 동점이면 누적 참석수와 누적 승점을 적용합니다. 순위는 팀의 반기 마지막 경기 담당 감독에게 연결됩니다. 진행 중이거나 대표승점 미확정 구간이 남으면 잠정으로 표시하고, 순위가 같으면 확정된 반기를 우선합니다.</p>'+
         '<p>우승은 엑셀 우승기록 시트의 날짜와 감독 기준입니다.</p>'+
-        '<h3>시즌 감독 점수</h3><p>상·하반기 정규리그 우승 각 10점, 챔스와 FA컵 우승 각 8점입니다. 한 감독의 같은 부문 우승은 시즌에 한 번 반영됩니다. 우승자가 등록된 부문에서 우승하지 않으면 0점이며, 기록이 없는 부문은 미집계로 표시합니다.</p>'+
-        '<p>경기당 승점은 3점당 14점입니다. 확정된 반기 최고 순위는 1위 10점부터 최하위 0점까지 균등 배점합니다. 경기당 득실차 0골은 5점이며 1골당 2.5점을 더하거나 뺍니다. 두 경기당 지표는 각각 0~14점과 0~10점으로 제한합니다.</p>'+
-        '<p>승률과 두 출석률은 경기일 소속 슈퍼·챌린지리그별로 상대평가합니다. 정규리그와 인터리그의 기록을 사용하며, 1위는 만점, 최하위는 0점입니다. 공동 순위는 배점을 평균하고, 두 리그를 맡았다면 항목별 집계 경기 수로 가중평균합니다. 비교 감독은 최소 3명이며 출석 평가는 기록률 70% 이상이 필요합니다.</p>'+
+        '<h3>시즌 감독 점수</h3><p>상·하반기 정규리그 우승 각 10점, 챔스와 FA컵 우승 각 7점입니다. 한 감독의 같은 부문 우승은 시즌에 한 번 반영됩니다. 우승자가 등록된 부문에서 우승하지 않으면 0점이며, 기록이 없는 부문은 미집계로 표시합니다.</p>'+
+        '<p>경기당 승점 3점은 '+pointsMax+'점 만점입니다. 확정된 반기 최고 순위는 1위 10점부터 최하위 0점까지 균등 배점합니다. 경기당 득실차 0골은 5점이며 1골당 2.5점을 더하거나 뺍니다. 두 경기당 지표는 각각 0~'+pointsMax+'점과 0~10점으로 제한합니다.</p>'+
+        '<p>승률, 팀 출석률, 본인 출석률은 해당 시즌 실제 비율에 각각 10점, 15점, 5점을 곱해 계산합니다. 출석률 점수는 담당 경기 중 출석 기록이 있는 경기가 70% 이상일 때 집계합니다.</p>'+
         '<p>12경기 미만, 진행 중인 시즌, 일부 미집계 상태의 점수는 잠정입니다. 잠정 총점은 집계된 항목의 합계입니다.</p></details>':
         '<p class="note">선택한 시즌에 등록된 감독 기록이 없습니다.</p>');
     for(const [id,update] of [['managerSeason',value=>{season=value;}],['managerSelect',value=>{selected=value;}]]){
