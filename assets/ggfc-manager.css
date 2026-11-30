@@ -44,6 +44,23 @@
 .manager-metrics small {display:block;color:#dcccb9;font-size:11px;line-height:1.35}
 .manager-win-titles {display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:start;gap:8px}
 .manager-title-names {display:grid;gap:3px;margin:4px 0 0;padding:0;list-style:none;color:#f3dfc2;font-size:11px;line-height:1.35}
+.manager-rating {
+  margin:0 0 12px;padding:12px;border:1px solid #927448;border-radius:9px;background:#241c16;
+}
+.manager-rating header {display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 8px}
+.manager-rating h3 {margin:0 auto 0 0;color:#fff7e8;font-size:15px}
+.manager-rating-total {color:#edc990;font-size:clamp(21px,6vw,29px);font-variant-numeric:tabular-nums}
+.manager-rating-total small {font-size:12px;font-weight:650}
+.manager-rating-status {padding:2px 5px;border-radius:4px;background:#443326;color:#f3dfc2;font-size:11px}
+.manager-rating p {margin:5px 0 0;color:#dcccb9;font-size:11px;line-height:1.5}
+.manager-rating dl {margin:8px 0 0}
+.manager-rating dl>div {
+  display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:2px 7px;padding:5px 0;
+  border-top:1px solid #554434;font-size:12px;
+}
+.manager-rating dt {color:#f3dfc2}
+.manager-rating dd {margin:0;color:#edc990;font-weight:750;font-variant-numeric:tabular-nums}
+.manager-rating .manager-rating-note {grid-column:1/-1;color:#dcccb9;font-size:10px;font-weight:500;line-height:1.4}
 .manager-opponents {
   margin-top:16px;padding:10px 10px 2px;background:#171413;
   border:1px solid #68543a;border-radius:9px;
