@@ -1156,3 +1156,363 @@
   .ggfc-mobile #ggfcTopbar .topbar-brand-row {position:relative;z-index:1}
   .ggfc-mobile #ggfcTopbar .topbar-admin-actions {position:relative;z-index:1}
 }
+
+/* Player Performance Center: light-mode data panels and their existing controls. */
+@media screen {
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    #playerCardOvrPanel, #playerCardDataPanel, .player-card-career-panel, .player-card-history
+  ) {
+    background:var(--ggfc-hybrid-white);
+    border-color:var(--ggfc-hybrid-border);
+    color:var(--ggfc-hybrid-black);
+    box-shadow:none;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    #playerCardDataPanel, .player-card-career-panel, .player-card-history
+  ) {
+    border-top-width:1px;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    .player-card-detail-grid, .player-card-history-grid
+  ) > .ggfc-panel-toggle > summary {
+    border-bottom-color:var(--ggfc-hybrid-border);
+    color:var(--ggfc-hybrid-black);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    .player-card-detail-grid, .player-card-history-grid
+  ) > .ggfc-panel-toggle > summary::after {
+    background:var(--ggfc-hybrid-light);
+    border-color:var(--ggfc-hybrid-border);
+    color:var(--ggfc-hybrid-gold-text);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    #playerCardDataPanel, .player-card-career-panel, .player-card-history
+  ) :is(.player-card-data-title, h3, h4, .player-card-sb-details > summary, .season-growth-details > summary) {
+    color:var(--ggfc-hybrid-black);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    #playerCardDataPanel, .player-card-career-panel, .player-card-history
+  ) :is(
+    .player-card-data-date, .player-card-chart-note, .player-card-history-sub,
+    .player-card-history-help, .player-card-history-slider, .player-card-history-empty,
+    .player-card-metric-label, .player-card-metric-unit, .career-frame-basis,
+    .career-frame-earned, .career-frame-route :is(span,small), .career-frame-rules p,
+    .player-team-timeline small, .season-growth-grid small, .pc-history-date small, .pc-sb-reading
+  ) {
+    color:var(--ggfc-hybrid-muted);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    #playerCardOvrPanel, .player-card-history
+  ) select,
+  html:not([data-theme="dark"]) #playerCardMask #playerCardHistoryAll {
+    background-color:var(--ggfc-hybrid-light);
+    border-color:var(--ggfc-hybrid-border);
+    color:var(--ggfc-hybrid-black);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    #playerCardOvrPanel, #playerCardDataPanel, .player-card-career-panel, .player-card-history
+  ) :is(summary, button, select, input[type="range"]):focus-visible {
+    outline:2px solid var(--ggfc-hybrid-gold-text);
+    outline-offset:3px;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardOvrPanel :is(
+    label, #playerOvrNote, #playerOvrInspect small, .player-ovr-empty
+  ) {
+    color:var(--ggfc-hybrid-muted);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardOvrPanel :is(
+    #playerOvrLatest, #playerOvrInspect b
+  ) {
+    color:var(--ggfc-hybrid-gold-text);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerOvrPlot text {
+    fill:var(--ggfc-hybrid-muted);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerOvrPlot .ovr-grid {
+    stroke-opacity:1;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerOvrPlot .ovr-cursor {
+    stroke:var(--ggfc-hybrid-gold-text);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerOvrInspect {
+    background:var(--ggfc-hybrid-light);
+    border-radius:6px;
+    padding-inline:8px;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    #playerOvrDate, #playerCardHistoryDate, #playerCardSoccerBeeDate
+  ) {
+    accent-color:var(--ggfc-hybrid-gold);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardDataPanel :is(
+    .player-card-data-card, #playerCardGoalkeeper, .player-team-timeline li
+  ) {
+    background:var(--ggfc-hybrid-white);
+    border-color:var(--ggfc-hybrid-border);
+    border-radius:8px;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardDataPanel :is(
+    .player-team-history, .player-card-sb-details, #playerCardSoccerBeeOnly
+  ) {
+    border-color:var(--ggfc-hybrid-border);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardDataPanel .player-card-metric {
+    background:var(--ggfc-hybrid-light);
+    border-color:var(--ggfc-hybrid-border);
+    border-radius:8px;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardDataPanel .player-card-metric-value {
+    color:var(--ggfc-hybrid-gold-text);
+    font-variant-numeric:tabular-nums;
+    white-space:normal;
+  }
+
+  /* MOM is the seventh and final metric in the existing match record grid. */
+  html:not([data-theme="dark"]) #playerCardMask #playerCardMatchMetrics
+    > .player-card-metric:nth-child(7):last-child {
+    background:color-mix(in srgb, var(--ggfc-hybrid-gold) 18%, white);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSoccerBeeMetrics .player-card-metric {
+    border-top-color:var(--ggfc-hybrid-compare);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSoccerBeeOnly .sb-only-player {
+    background:color-mix(in srgb, var(--ggfc-hybrid-compare) 12%, white);
+    border-color:var(--ggfc-hybrid-border);
+    border-inline-start:3px solid var(--ggfc-hybrid-compare);
+    color:var(--ggfc-hybrid-black);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSoccerBeeOnly :is(.note, small, dt) {
+    color:var(--ggfc-hybrid-muted);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSoccerBeeOnly dd {
+    color:var(--ggfc-hybrid-gold-text);
+    font-variant-numeric:tabular-nums;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSoccerBeeChart :is(
+    .player-card-chart-label, .player-card-chart-value
+  ) {
+    color:var(--ggfc-hybrid-muted);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSoccerBeeChart .player-card-chart-track {
+    background:var(--ggfc-hybrid-light);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSoccerBeeChart .player-card-chart-fill {
+    background:var(--ggfc-hybrid-compare);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardGoalkeeper :is(th, td) {
+    border-color:var(--ggfc-hybrid-border);
+    font-variant-numeric:tabular-nums;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardGoalkeeper th {
+    background:var(--ggfc-hybrid-light);
+    color:var(--ggfc-hybrid-black);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardTeamHistory .player-team-timeline li {
+    border-inline-start-color:var(--ggfc-hybrid-gold);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardFrameProgress {
+    border-block-color:var(--ggfc-hybrid-border);
+    border-inline-end-color:var(--ggfc-hybrid-border);
+    border-radius:9px;
+    color:var(--ggfc-hybrid-black);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardFrameProgress header > span {
+    color:var(--ggfc-hybrid-gold-text);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardFrameProgress .career-frame-route {
+    background:var(--ggfc-hybrid-white);
+    border-color:var(--ggfc-hybrid-border);
+    border-radius:7px;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardFrameProgress :is(
+    .career-frame-rules, .career-frame-rules summary
+  ) {
+    border-color:var(--ggfc-hybrid-border);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardFrameProgress progress {
+    accent-color:var(--ggfc-hybrid-gold);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardAchievements .v319-badge {
+    background:color-mix(in srgb, var(--ggfc-hybrid-gold) 14%, white);
+    border-color:var(--ggfc-hybrid-border);
+    border-radius:7px;
+    color:var(--ggfc-hybrid-black);
+    line-height:1.35;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardAchievements .v319-next-milestone {
+    border-color:var(--ggfc-hybrid-border);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardAchievements .v319-next-milestone > b {
+    color:var(--ggfc-hybrid-gold-text);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardAchievements .v319-next-milestone > div {
+    background:var(--ggfc-hybrid-light);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardAchievements .v319-next-milestone > div > i {
+    background:var(--ggfc-hybrid-gold);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardHistoryLegend .player-card-history-series {
+    background:var(--ggfc-hybrid-light);
+    border-color:var(--ggfc-hybrid-border);
+    border-top-color:var(--series-color);
+    border-radius:8px;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardHistoryLegend
+    .player-card-history-series[aria-pressed="false"] {
+    background:var(--ggfc-hybrid-white);
+    border-top-color:var(--ggfc-hybrid-selected);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardHistoryLegend
+    .player-card-history-series[aria-pressed="true"]:hover {
+    background:color-mix(in srgb, var(--series-color) 10%, white);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardHistoryLegend .pc-series-bottom {
+    column-gap:6px;
+    row-gap:3px;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask .player-card-history :is(
+    .pc-series-value, .pc-history-value b, #playerCardSoccerBeeSummary b, .pc-sb-reading b
+  ) {
+    color:var(--ggfc-hybrid-gold-text);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardHistory :is(.pc-series-delta.up,.pc-series-delta.down) {
+    padding:2px 4px;
+    border-radius:4px;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    #playerCardHistoryPlot, #playerCardSoccerBeePlot
+  ) {
+    background:var(--ggfc-hybrid-white);
+    border-radius:8px;
+    box-shadow:inset 0 0 0 1px var(--ggfc-hybrid-border);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    #playerCardHistoryPlot, #playerCardSoccerBeePlot
+  ) svg > g[font-family] > text:not([fill]) {
+    fill:var(--ggfc-hybrid-muted);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    #playerCardHistoryInspect, #playerCardSoccerBeeInspect, #playerCardSoccerBeeSummary > div
+  ) {
+    background:var(--ggfc-hybrid-light);
+    border-color:var(--ggfc-hybrid-border);
+    border-radius:8px;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSoccerBeeSummary > div {
+    border-top-color:var(--ggfc-hybrid-compare);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSoccerBeeSummary :is(span,small) {
+    color:var(--ggfc-hybrid-muted);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSoccerBeePlot .player-card-sb-line {
+    stroke:var(--ggfc-hybrid-compare);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSoccerBeePlot svg > circle {
+    fill:var(--ggfc-hybrid-compare);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSoccerBeeCursor {
+    stroke:var(--ggfc-hybrid-gold-text);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    .season-growth-details, #playerCardSeasonGrowth .season-growth-grid section
+  ) {
+    background:var(--ggfc-hybrid-white);
+    border-color:var(--ggfc-hybrid-border);
+    border-radius:8px;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSeasonGrowth .season-growth-grid header {
+    background:var(--ggfc-hybrid-light);
+    border-radius:5px;
+    padding:6px 8px;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSeasonGrowth .season-growth-track {
+    background:var(--ggfc-hybrid-light);
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask #playerCardSeasonGrowth .season-growth-row > b {
+    font-variant-numeric:tabular-nums;
+  }
+}
+
+@media screen and (min-width:390px) and (max-width:620px) {
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    #playerCardMatchMetrics, #playerCardSoccerBeeMetrics
+  ) {
+    grid-template-columns:repeat(3, minmax(0, 1fr));
+    gap:6px;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    #playerCardMatchMetrics, #playerCardSoccerBeeMetrics
+  ) .player-card-metric {
+    padding-inline:7px;
+  }
+
+  html:not([data-theme="dark"]) #playerCardMask :is(
+    #playerCardMatchMetrics, #playerCardSoccerBeeMetrics
+  ) .player-card-metric-value {
+    font-size:clamp(18px, 4.7vw, 22px);
+  }
+}
+
+@media screen and (max-width:620px) {
+  html:not([data-theme="dark"]) #playerCardMask .player-card-history-controls select {
+    font-size:14px;
+    padding-inline:8px 18px;
+  }
+}
