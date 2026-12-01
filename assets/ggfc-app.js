@@ -5916,11 +5916,26 @@ function playerSquadDisplayTeam(player,info={}){
   // Missing/ambiguous squad membership must not silently resurrect an old match team.
   return teams.length?teams.join(' · '):'-';
 }
+let playerSeasonSelection='';
+function playerSeasonQuery(){
+  const years=recordYears();
+  const year=years.includes(playerSeasonSelection)?playerSeasonSelection:(years[0]||'');
+  const select=$("#playerRecordYear");
+  select.innerHTML=years.length?years.map(y=>'<option value="'+y+'">'+y+' 시즌</option>').join(''):'<option value="">시즌 없음</option>';
+  select.value=year;
+  select.disabled=!years.length;
+  if(!year)return {year,start:'',end:'',list:[],mode:'SEASON'};
+  const {h1s:start,h2e:end}=seasonCfg(year);
+  const list=uniqueRecordMatches(recordBaseMatches().filter(m=>{
+    const date=normDate(m.date);
+    return date.slice(0,4)===year&&date>=start&&date<=end;
+  }));
+  return {year,start,end,list,mode:'SEASON'};
+}
 function renderPlayer(){
   if(!renderCalculationCache)return withRenderCalculationCache(renderPlayer);
   bindPlayerRecordSearch();
-  renderLinkedRecordControls("player");
-  const info=recordQueryInfo(), list=info.list||[];
+  const info=playerSeasonQuery(), list=info.list;
 
   const draftNames=draftPlayerNameSet(info.year);
   const search='',matchesName=()=>true;
@@ -6783,10 +6798,27 @@ function recordDataIssues(){
   }).filter(x=>num(x.match.hs)!==x.homeGoals||num(x.match.as)!==x.awayGoals)
     .sort((a,b)=>normDate(a.match.date).localeCompare(normDate(b.match.date))||String(a.match.no).localeCompare(String(b.match.no),undefined,{numeric:true}));
 }
+let recordValidationCache=null;
+function recordValidationIssues(){
+  const records=verifiedRecords();
+  if(recordValidationCache?.records===records)return recordValidationCache;
+  const scores=recordDataIssues(), metadata=matchMetadataIssues(), squad=squadRecordIssues(), integrity=records.issues;
+  recordValidationCache={records,scores,metadata,squad,integrity,count:scores.length+metadata.length+squad.length+integrity.length};
+  return recordValidationCache;
+}
+function syncRecordValidationAlert(audit){
+  const button=$("#lockBtn"),label=$("#lockButtonLabel"),badge=$("#recordDataAlert");
+  const {count}=audit||withRenderCalculationCache(recordValidationIssues);
+  badge.hidden=!count;
+  badge.textContent=count>99?'99+':count||'';
+  if(count)button.setAttribute('aria-label',label.textContent+' · 기록 일치 점검 '+count+'건');
+  else button.removeAttribute('aria-label');
+}
 function renderRecordDataValidation(){
   const summary=$('#dataValidationSummary'), details=$('#dataValidationDetails'), table=$('#dataValidationTable');
   if(!summary||!details||!table)return;
-  const issues=recordDataIssues();
+  const audit=recordValidationIssues(),{scores:issues,metadata:metadataIssues,squad:squadIssues,integrity}=audit;
+  syncRecordValidationAlert(audit);
   summary.textContent=issues.length
     ? '팀 점수와 득점자 합계가 다른 경기 '+issues.length+'건입니다. 원본 기록지에서 점수와 득점자 입력을 확인해 주세요. 자책골은 팀 득점에 포함하며, 몰수승·패 경기는 점검에서 제외합니다.'
     : (verifiedRecords().matches.length?'팀 점수와 득점자 합계가 일치합니다. 자책골 포함 · 몰수승·패 경기 제외':'점검할 경기 기록이 없습니다. 통합 기록지를 업로드해 주세요.');
@@ -6794,14 +6826,12 @@ function renderRecordDataValidation(){
   table.innerHTML=tbl([{t:'경기일'},{t:'대회 · 라운드 · 경기번호'},{t:'대진'},{t:'팀 점수'},{t:'득점자 합계'}],issues.map(({match:m,homeGoals,awayGoals})=>[
     esc(normDate(m.date)),esc([m.comp,m.round,m.no].filter(Boolean).join(' · ')),esc(m.home+' : '+m.away),num(m.hs)+' : '+num(m.as),homeGoals+' : '+awayGoals
   ]));
-  const metadataIssues=matchMetadataIssues();
-  const pending=verifiedRecords().pending;
+  const pending=audit.records.pending;
   if(pending.length){summary.textContent+=' 예정·미완료 '+pending.length+'경기는 공식 집계에서 제외합니다.';details.style.display='';table.innerHTML+='<h4>예정·미완료 경기</h4>'+tbl([{t:'경기일'},{t:'경기 ID'},{t:'대진'},{t:'제외 사유'}],pending.map(r=>[esc(r.date),esc(r.id),esc(r.team),esc(r.reason)]));}
   if(metadataIssues.length){
     summary.textContent+=' 반기·그룹 분류 확인 '+metadataIssues.length+'건.';details.style.display='';
     table.innerHTML+='<h4>팀스쿼드 반기·그룹 확인</h4>'+tbl([{t:'경기일'},{t:'대회'},{t:'팀'},{t:'확인 내용'}],metadataIssues.map(x=>[esc(x.date),esc(x.comp),esc(x.team),esc(x.reason)]));
   }
-  const squadIssues=squadRecordIssues();
   if(squadIssues.length){
     summary.textContent+=' 스쿼드·시작일 확인 '+squadIssues.length+'건 (경기일·팀·선수별 중복 제외).';details.style.display='';
     table.innerHTML+='<h4>스쿼드·시작일 확인</h4><p>출석 원본은 유지합니다. 시작일 이전 또는 해당 팀 스쿼드에 없는 출석은 커플 분석에서 제외하며, 팀을 임의로 변경하지 않습니다. 용병 출전이라면 해당 날짜 스쿼드에 반영해 주세요.</p>'+tbl([{t:'경기일'},{t:'선수'},{t:'출석팀'},{t:'스쿼드 소속'},{t:'확인 내용'}],squadIssues.map(r=>[r.date,esc(r.player),esc(r.team),esc(r.assigned),esc(r.reason)]));
@@ -6809,7 +6839,7 @@ function renderRecordDataValidation(){
 
   const deductions=verifiedRecords().matches.flatMap(m=>[m.home,m.away].map(team=>({m,team,points:matchPointDeduction(m,team)}))).filter(r=>r.points>0);
   if(deductions.length){details.style.display='';summary.textContent+=' 승점삭감 '+deductions.length+'건.';table.innerHTML+='<h4>팀 누적 승점삭감</h4><p>승점삭감은 해당 날짜를 포함하는 팀 누적승점에 한 번 적용합니다. 해당 경기·팀의 출석 선수 각각의 개인 누적승점에도 같은 점수를 차감합니다. 대진 결과와 능력치는 유지합니다. 확정된 대표승점 구간의 순위까지 변경하려면 해당 구간을 확인하고 다시 확정하세요.</p>'+tbl(['날짜','경기','팀','삭감점수'].map(t=>({t})),deductions.map(r=>[esc(r.m.date),esc(r.m.no+' / '+r.m.round),esc(r.team),r.points]));}
-  const integrity=verifiedRecords().issues,legacy=verifiedRecords().matches.filter(m=>m.hExtraFouls===undefined||m.aExtraFouls===undefined);
+  const legacy=audit.records.matches.filter(m=>m.hExtraFouls===undefined||m.aExtraFouls===undefined);
   if(integrity.length){details.style.display='';summary.textContent+=' 경기 연결·중복 확인 '+integrity.length+'건.';table.innerHTML+='<h4>공통 계산 검증</h4><p>충돌 경기는 모든 계산에서 보류합니다. JSON 백업에 원본은 남아 있습니다. 원본 Excel/JSON에서 중복·충돌을 수정하고 재업로드하세요.</p>'+tbl(['날짜','경기 ID','팀','확인 내용'].map(t=>({t})),integrity.map(r=>[esc(r.date),esc(r.id),esc(r.team),esc(r.reason)]));}
   if(legacy.length){details.style.display='';table.innerHTML+='<p>구양식 팀파울 '+legacy.length+'경기는 기존 규칙으로 유지됩니다. 추가 파울 열이 있는 최신 Excel을 업로드하면 개인파울+추가 파울 합산으로 전환됩니다.</p>';}
 }
@@ -7357,7 +7387,9 @@ function renderAll(){
   const cs=compList();if(comp!=='ALL'&&!cs.includes(comp))comp='ALL';
   $('#compFilter').innerHTML='<option value="ALL">전체 대회</option>'+cs.map(c=>'<option'+(c===comp?' selected':'')+'>'+esc(c)+'</option>').join('');
   window.GGFCMusic?.configure(DB.settings?.backgroundMusic,DB.settings?.audioVolumes);
-  renderDisplaySettings();renderActiveView(activeView);GGFC.refreshUI();
+  renderDisplaySettings();renderActiveView(activeView);
+  if(desktopSidebarOpen())syncRecordValidationAlert();
+  GGFC.refreshUI();
 }
 
 /* ---------- events ---------- */
@@ -7905,7 +7937,11 @@ function bindLinkedRecordEvents(prefix){
   if(latestBtn) latestBtn.onclick=()=>{ applyLatestDbPeriodDefaults(true); refreshRecordLinkedViews(); renderDashboardPeriodControls(); renderDashboardQueryRankings(); renderHeadToHead(); renderAbility(); };
 }
 bindLinkedRecordEvents("team");
-bindLinkedRecordEvents("player");
+$("#playerRecordYear").onchange=e=>{
+  if(!admin)return;
+  playerSeasonSelection=e.target.value;
+  refreshRecordLinkedViews();
+};
 
 function setAdmin(v){
   const authenticated=!!v&&GGFC.authorized;
@@ -7918,7 +7954,7 @@ function setAdmin(v){
   if(!v) $("#seasonPanel").style.display="none";
   $("#lockBadge").className="badge "+(v?"open":"locked");
   $("#lockBadge").textContent = v? "🔓 관리자 모드" : "🔒 열람 모드";
-  $("#lockBtn").textContent = v? "로그아웃" : "관리자 로그인";
+  $("#lockButtonLabel").textContent = v? "로그아웃" : "관리자 로그인";
 
   /* 데이터 관리와 대표승점 설정 탭은 관리자에게만 노출한다. */
   const dataTab=$("#dataTab") || $$("#tabs button").find(x=>x.dataset.v==="data");

@@ -229,6 +229,7 @@ function desktopSidebarOpen(){return !document.body.classList.contains('sidebar-
 function setDesktopSidebar(open,persist=true){
  const mobile=document.documentElement.classList.contains('ggfc-mobile'),panel=document.getElementById('ggfcSidebar'),button=document.getElementById('sidebarToggle');
  document.body.classList.toggle('sidebar-collapsed',!open);
+ if(open&&!mobile)syncRecordValidationAlert();
  if(persist)try{localStorage.setItem('ggfc-sidebar-open',open?'1':'0');}catch(e){}
  if(!mobile){if(!open&&panel.contains(document.activeElement))button.focus();panel.inert=!open;panel.setAttribute('aria-hidden',String(!open));button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'왼쪽 메뉴 숨기기':'왼쪽 메뉴 열기');}
 }
@@ -250,6 +251,7 @@ function openMemberSidebar(){
  document.body.classList.remove('sidebar-collapsed');
  try{localStorage.setItem('ggfc-sidebar-open','1');}catch(e){}
  document.body.classList.add('sidebar-open');document.getElementById('sidebarBackdrop').hidden=false;
+ syncRecordValidationAlert();
  document.getElementById('sidebarToggle').setAttribute('aria-expanded','true');
  panel.inert=false;panel.removeAttribute('aria-hidden');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');(panel.querySelector('select:not([disabled]),button:not([disabled]),a[href]')||panel).focus();
  document.getElementById('mainContent').inert=true;document.getElementById('ggfcTopbar').inert=true;
