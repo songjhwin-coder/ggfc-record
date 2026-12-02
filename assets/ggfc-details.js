@@ -145,7 +145,7 @@ function compactMatchRecords(hasVideo){
 function matchTeamPlayerListHtml(data){
   return '<div class="match-player-list" aria-label="팀별 경기 참석 선수">'+data.teams.map(team=>{
     const players=team.rows.filter(row=>row.att&&!row.ownGoal);
-    return '<section><h3>'+esc(teamDisplayName(team.team))+'</h3>'+
+    return '<section><h3>'+teamChip(team.team)+'</h3>'+
       (players.length?players.map(row=>matchPlayerNameButton(data.match,team.team,row)).join(''):
       '<p class="detail-note">출석 선수 없음</p>')+'</section>';
   }).join('')+'</div>';

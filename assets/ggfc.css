@@ -4131,6 +4131,9 @@ body:not(.admin-mode) #v-interleague :is(.note,.head>p){display:none!important}
 .ggfc-mobile .detail-match-fullscreen .detail-table th:first-child{position:sticky;left:0;z-index:2;background:#fff}
 .ggfc-mobile .detail-match-fullscreen .detail-table thead th:first-child{z-index:3;background:#edf2f8}
 .ggfc-mobile .detail-match-fullscreen .detail-table tfoot th:first-child{background:#f0f5fb}
+.ggfc-mobile .detail-match-fullscreen .detail-match-meta{flex-wrap:nowrap;gap:4px;overflow-x:auto}
+.ggfc-mobile .detail-match-fullscreen .detail-match-meta>span{flex:none;white-space:nowrap;padding:3px 6px;font-size:11px}
+.ggfc-mobile .detail-match-fullscreen .detail-score-team .detail-team-result{display:none}
 @media(orientation:landscape) and (min-width:400px){
  .ggfc-mobile .detail-match-fullscreen .ggfc-detail-body:has(>.match-video-dock){
   --match-split-handle-width:12px;
@@ -4162,6 +4165,8 @@ body:not(.admin-mode) #v-interleague :is(.note,.head>p){display:none!important}
  .match-player-list{display:grid;gap:12px}
  .match-player-list section{display:grid;gap:4px}
  .match-player-list h3{margin:2px 0 1px;padding:3px 2px;font-size:13px;overflow-wrap:anywhere;color:var(--text)}
+ .ggfc-mobile .detail-match-fullscreen .match-player-list h3 .team-chip{gap:5px}
+ .ggfc-mobile .detail-match-fullscreen .match-player-list h3 .team-logo-sm{width:22px;height:22px}
  .match-player-list .match-player-edit-trigger{width:100%;min-height:40px;border-color:var(--border);background:var(--soft);color:var(--text);text-align:left;padding:4px 7px;font-size:13px}
  .match-player-list .match-player-edit-trigger:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
  .match-player-list .detail-note{margin:0;font-size:12px}
@@ -4173,6 +4178,7 @@ body:not(.admin-mode) #v-interleague :is(.note,.head>p){display:none!important}
  .ggfc-mobile .match-video-dock~.match-record-scroll .match-count-cell{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);gap:2px}
  .ggfc-mobile .match-video-dock~.match-record-scroll .match-count-cell :is(button,input){width:100%;min-width:0;padding:0}
  .ggfc-mobile .match-video-dock~.match-record-scroll .match-zero-guide{padding:5px;font-size:11px}
+ .ggfc-mobile .detail-match-fullscreen .match-player-editor[data-match-record-row]>.match-zero-guide{display:none}
 }
 
 /* V3.25.79: goalkeeper indicators and local counter save actions. */
