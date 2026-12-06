@@ -1,6 +1,6 @@
 /* Public channel for match counts and corrections, stored separately from ggfc/v3. */
 window.GGFCPublicCounters=(()=>{
- const fields=['sot','keyPass','defSuccess','saves'],countPattern=/^(0|[1-9][0-9]{0,3}|10000)$/;
+ const fields=['sot','keyPass','dribbleSuccess','defSuccess','saves'],countPattern=/^(0|[1-9][0-9]{0,3}|10000)$/;
  const cacheKey=KEY+'-shared-match-counters-v1',own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
  let tree={},entries=new Map(),channel=null,listeningRef=null,listener=null,loaded=false,error='',signature='',scheduled=false,connectedBefore=false,renderPending=false;
  const active=new Map();

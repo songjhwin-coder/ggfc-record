@@ -1,6 +1,6 @@
 /* Match counts and corrections use the durable outbox and shared counter channel. */
 window.GGFCMatchRecords=(()=>{
- const fields={sot:'유효슛',keyPass:'키패스',defSuccess:'수비성공',saves:'선방'};
+ const fields={sot:'유효슛',keyPass:'키패스',dribbleSuccess:'드리블 성공',defSuccess:'수비성공',saves:'선방'};
  const drafts=new Map(),saving=new Set(),statuses=new Map(),conflicts=new Map(),localRows=new Map(),zeroConfirmations=new Map(),localKey=KEY+'-viewer-match-counters-v1';
  let pressedPointer=null,refreshPending=false;
  const batch={date:'',running:false,stop:false,preview:null,summary:'',done:0,total:0,result:null};
@@ -40,10 +40,11 @@ window.GGFCMatchRecords=(()=>{
  function actionState(m,team,r,member){
   const key=appTeamRecordKey(m,team,r.player),dirty=drafts.has(key),pending=localRows.has(key),busy=saving.has(key);
   const zero=member&&allZero(m,team,r),staged=zero&&zeroConfirmations.has(key);
-  const checked=member?window.GGFCPublicCounters?.latest(key)?.memberParticipation:'';
-  const confirm=zero&&!pending&&(checked!=='zeroConfirmed'||dirty);
+  const shared=member?window.GGFCPublicCounters?.latest(key):null;
+  const checked=shared?.memberParticipation;
+  const confirm=zero&&!pending&&(checked!=='zeroConfirmed'||shared?.values.dribbleSuccess==null||dirty);
   const zeros=member&&!zero?zerosToConfirm(key,r):[];
-  const hint=staged?'0회 확인됨 · 공유 저장을 눌러 주세요.':pending?'':zero&&checked==='zeroConfirmed'&&!dirty?'0회 확정 · 공유 완료':confirm?'모든 항목이 실제 0회이면 확정하세요.':zeros.length?'미확정 '+zeros.length+'항목은 0회로 함께 저장됩니다.':'';
+  const hint=staged?'0회 확인됨 · 공유 저장을 눌러 주세요.':pending?'':confirm?'모든 항목이 실제 0회이면 확정하세요.':zero&&checked==='zeroConfirmed'&&!dirty?'0회 확정 · 공유 완료':zeros.length?'미확정 '+zeros.length+'항목은 0회로 함께 저장됩니다.':'';
   return {busy,pending,dirty:dirty||staged,confirm,staged,hint,save:!busy&&(pending||(member?(zero?staged:dirty):dirty))};
  }
  function rowActionsHtml(m,team,r,member=true){

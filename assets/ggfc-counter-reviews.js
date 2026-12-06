@@ -2,7 +2,7 @@
 window.GGFCSharedRecordStatus=(()=>{
  const saveSources={matchDetail:'대진 화면',adminBatch:'관리자 일괄',abilityAudit:'능력치 분석',legacy:'기존 기록 · 경로 미확인'};
  const participationLabels={entered:'기록 입력',zeroConfirmed:'0회 확정'};
- const metrics=[['sot','유효슛'],['keyPass','키패스'],['defSuccess','수비성공'],['saves','선방']];
+ const metrics=[['sot','유효슛'],['keyPass','키패스'],['dribbleSuccess','드리블 성공'],['defSuccess','수비성공'],['saves','선방']];
  const byId=suffix=>document.getElementById('counterReview'+suffix);
  const adminAccess=()=>admin&&GGFC.authorized&&!window.GGFC_MEMBER_PREVIEW;
  const visible=()=>adminAccess()&&activeView==='counterreviews';

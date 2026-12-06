@@ -1,4 +1,4 @@
-/* Generated from current core + SLUMP; source SHA256 3969aec960e755e8e799b37d4f29d52c225ac2f5e5cf2153c2cc9f3d37cb0f54 */
+/* Generated from current core + SLUMP; source SHA256 d79eab12a21d57cba451c14e3868eb1866e6c5810432c69beed717afc4725967 */
 const GGFCSlump=(()=>{
  const defaults={enabled:true,startDate:'2026-10-20',recentGames:10,baselineGames:20,minimumBaselineGames:10,formTrigger:-2,performanceTrigger:75,persistenceRounds:4,interval:4,recoveryPerformance:85,recoveryRounds:3,slumpDrop:.20,severeDrop:.35,criticalDrop:.50,seasonCap:1.5,storyEnabled:false};
  Object.assign(defaults,{recoveryStartDate:'2026-10-27',recoveryPercent:25,severePerformance:70,criticalPerformance:60});
@@ -348,7 +348,7 @@ function matchSquadHalf(m){
   return halves.length===2&&halves.every(Boolean)&&halves[0]===halves[1]?halves[0]:'';
 }
 function teamRecordTeamKey(value){return String(value||'').normalize('NFKC').replace(/\s/g,'').toUpperCase();}
-const APP_TEAM_RECORD_FIELDS=['sot','keyPass','defSuccess','saves'];
+const APP_TEAM_RECORD_FIELDS=['sot','keyPass','dribbleSuccess','defSuccess','saves'];
 let liveCounterTeamPlayerRecords=[];
 function teamRecordValuePresent(value){return (typeof value==='number'||typeof value==='string')&&String(value).trim()!==''&&Number.isFinite(Number(value))&&Number.isInteger(Number(value))&&Number(value)>=0;}
 function matchCounterGoalkeeperSource(m,team,player){
@@ -1521,7 +1521,7 @@ function playerAbilityRoundRows(player,info){
   const cacheKey=renderCalculationCache?JSON.stringify([player,info]):null;
   if(cacheKey!==null&&renderCalculationCache.rounds.has(cacheKey))return renderCalculationCache.rounds.get(cacheKey).slice();
   const list=abilityMatches(info).filter(m=>normDate(m.date)<abilityCareerStartDate()||playerEligibleOn(player,m.date)), ids=new Set(list.map(m=>m.id)), M={}; list.forEach(m=>M[m.id]=m); const rounds={};
-  const get=(d)=>rounds[d]||(rounds[d]={date:d,att:false,g:0,a:0,sv:0,sot:0,keyPass:0,defSuccess:0,f:0,mom:0,w:0,d:0,l:0,pts:0,games:new Set(),expectedTeam:''});
+  const get=(d)=>rounds[d]||(rounds[d]={date:d,att:false,g:0,a:0,sv:0,sot:0,keyPass:0,dribbleSuccess:0,defSuccess:0,f:0,mom:0,w:0,d:0,l:0,pts:0,games:new Set(),expectedTeam:''});
   const pName=String(player||'').trim();
   const records=verifiedRecords(),attendance=abilityRowsForPlayer(records.attendance,pName);
 
@@ -1570,7 +1570,7 @@ function playerAbilityRoundRows(player,info){
   playerSaveRows().forEach(r=>{if(String(r.player||'').trim()!==pName||!ids.has(r.id))return;const m=M[r.id];if(!m)return;get(normDate(m.date)).sv+=num(r.saves);});
   abilityRowsForPlayer(records.fouls,pName).forEach(r=>{if(!ids.has(r.id))return;const m=M[r.id];if(!m)return;get(normDate(m.date)).f+=num(r.fouls);});
   abilityRowsForPlayer(records.moms,pName).forEach(r=>{if(!ids.has(r.id))return;const m=M[r.id];if(!m)return;get(normDate(m.date)).mom+=num(r.mom);});
-  teamPlayerRecordLinks().matched.forEach(r=>{if(r.player!==pName||!ids.has(r.id))return;const R=get(normDate(M[r.id].date));['sot','keyPass','defSuccess'].forEach(k=>R[k]+=num(r[k]));});
+  teamPlayerRecordLinks().matched.forEach(r=>{if(r.player!==pName||!ids.has(r.id))return;const R=get(normDate(M[r.id].date));['sot','keyPass','dribbleSuccess','defSuccess'].forEach(k=>R[k]+=num(r[k]));});
   const result=Object.values(rounds).sort((a,b)=>a.date.localeCompare(b.date));
   if(cacheKey!==null)renderCalculationCache.rounds.set(cacheKey,result);
   return result.slice();
@@ -1611,7 +1611,7 @@ function playerAbilityRecordAtDate(player,year,half,cutoffDate,includeCarry=true
   const career=Object.assign({},start), careerGrowth={pac:0,sho:0,pas:0,dri:0,def:0,phy:0};
   const allRounds=playerAbilityAllRoundRows(player,effectiveCutoff), sbRows=sbInitial.retests||[];
   const roundForms=new Map(allRounds.map((r,i)=>[r.date,abilityPerformanceForm(player,allRounds.slice(0,i+1),cfg)]));
-  const attendanceLedger={},sustainedState={streak:0,played:0,last:-Infinity,byYear:{},events:[]};
+  const attendanceLedger={},dribbleLedger={},sustainedState={streak:0,played:0,last:-Infinity,byYear:{},events:[]};
   const slumpTimeline=cfg.slump.enabled?playerSlumpTimeline(player,allRounds,roundForms,cfg):[],slumpByDate=new Map(slumpTimeline.map(x=>[x.date,x])),slumpState={byYear:{},events:[],skills:Object.fromEntries(keys.map(k=>[k,0]))};
   const longTimeline=cfg.longForm.enabled?longFormTimeline(allRounds,roundForms,cfg):[],longByDate=new Map(longTimeline.map(x=>[x.date,x])),longState={byYear:{},events:[],skills:Object.fromEntries(keys.map(k=>[k,0]))},absenceLedger={};
 
@@ -1648,6 +1648,9 @@ function playerAbilityRecordAtDate(player,year,half,cutoffDate,includeCarry=true
     const auditRates=Object.fromEntries(keys.map(k=>[k,abilityGrowthRate(career[k])]));
  keys.forEach(k=>{const inc=add[k]*pm*abilityGrowthRate(career[k])*fm;career[k]+=inc;careerGrowth[k]+=inc;});
  auditCapture('경기 기록 성장',career,{R,add,pm,fm,rates:auditRates});
+    const dribbleRate=abilityGrowthRate(career.dri);
+ careerGrowth.dri+=abilityApplyDribble(career,R,cfg,dribbleLedger);
+ if(R.dribbleSuccess>0)auditCapture('드리블 성공 성장',career,{count:R.dribbleSuccess,rate:dribbleRate,policy:DRIBBLE_GROWTH,annual:dribbleLedger[R.date.slice(0,4)]});
     const attendanceApplied=abilityApplyAttendance(career,R,cfg,attendanceLedger,fm);keys.forEach(k=>careerGrowth[k]+=attendanceApplied[k]);
  auditCapture('연간 한도 출석 가산',career,{applied:attendanceApplied,annual:attendanceLedger[R.date.slice(0,4)],axisCap:cfg.growthPolicy.attendanceAxisCap});
     /* MOM은 희소 이벤트 보상(+0.09)이며 FORM 성장배율도 함께 적용한다. */
@@ -1790,6 +1793,16 @@ function abilityFormAtLastAppearance(player,cutoff,roundForms,cfg){
  const growth=roundForms.get(date)||abilityPerformanceForm(player,rounds,cfg);
  const evaluation=abilityPerformanceForm(player,rounds,cfg,true);
  return {...evaluation,asOf,growthMultiplier:growth.growthMultiplier};
+}
+const DRIBBLE_GROWTH=Object.freeze({perSuccess:0.02,dayCap:0.08,yearCap:1});
+function abilityApplyDribble(career,R,cfg,ledger){
+ if(!(R.dribbleSuccess>0))return 0;
+ const year=R.date.slice(0,4),used=num(ledger[year]);
+ const wanted=R.dribbleSuccess*DRIBBLE_GROWTH.perSuccess*abilityGrowthRate(career.dri);
+ const inc=Math.max(0,Math.min(wanted,DRIBBLE_GROWTH.dayCap,DRIBBLE_GROWTH.yearCap-used,num(cfg.scoreMax)-career.dri));
+ career.dri+=inc;
+ ledger[year]=used+inc;
+ return inc;
 }
 function abilityApplyAttendance(career,R,cfg,ledger,fm){
  const year=R.date.slice(0,4),used=ledger[year]||(ledger[year]={}),applied={};

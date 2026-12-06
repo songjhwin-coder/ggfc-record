@@ -50,14 +50,14 @@ function matchDetailData(m){
       if(kind==='saves'){row.sv+=num(r.saves);if(teamRecordValuePresent(r.saves))row.saveRecorded=true;}
       if(kind==='moms')row.mom+=num(r.mom);
     }));
-    teamPlayerRecordLinks().matched.filter(r=>r.id===m.id&&r.team===team).forEach(r=>{const P=get(r.player);P.appFields=r.appFields||[];P.counterFields=r.counterFields||[];P.sharedRecordValues=r.sharedValues;['sot','keyPass','defSuccess'].forEach(k=>{if(teamRecordValuePresent(r[k]))P[k]=num(P[k])+num(r[k]);});});
+    teamPlayerRecordLinks().matched.filter(r=>r.id===m.id&&r.team===team).forEach(r=>{const P=get(r.player);P.appFields=r.appFields||[];P.counterFields=r.counterFields||[];P.sharedRecordValues=r.sharedValues;['sot','keyPass','dribbleSuccess','defSuccess'].forEach(k=>{if(teamRecordValuePresent(r[k]))P[k]=num(P[k])+num(r[k]);});});
     members.forEach(r=>{
       r.keeperSource=matchCounterGoalkeeperSource(m,team,r.player);r.keeper=!!r.keeperSource;r.saveAllowed=matchCounterSaveAllowed(m,team,r.player);
-      r.recordValues={sot:r.sot??null,keyPass:r.keyPass??null,defSuccess:r.defSuccess??null,saves:r.saveRecorded?r.sv:null};r.sharedRecordValues=r.sharedRecordValues||{...r.recordValues};
+      r.recordValues={sot:r.sot??null,keyPass:r.keyPass??null,dribbleSuccess:r.dribbleSuccess??null,defSuccess:r.defSuccess??null,saves:r.saveRecorded?r.sv:null};r.sharedRecordValues=r.sharedRecordValues||{...r.recordValues};
     });
     const rows=[...members.values()].sort((a,b)=>Number(a.ownGoal)-Number(b.ownGoal)||compareNamesKo(a.player,b.player));
     const totals=rows.reduce((sum,r)=>{
-      for(const key of ['g','a','f','sv','mom','sot','keyPass','defSuccess'])sum[key]=num(sum[key])+num(r[key]);
+      for(const key of ['g','a','f','sv','mom','sot','keyPass','dribbleSuccess','defSuccess'])sum[key]=num(sum[key])+num(r[key]);
       if(r.att&&!r.ownGoal)sum.att++;
       if(r.ownGoal)sum.ownGoal+=r.g;
       return sum;
@@ -85,10 +85,10 @@ function detailPlayerTable(team,m,mode){
   const mobile=mode==='combined',counters=mode!=='readonly',other=mode!=='edit';
   const records=window.GGFCMatchRecords;
   const hint=mobile?'선수 이름을 눌러 기록을 수정하세요. 표는 좌우로 밀어 볼 수 있습니다.':'';
-  const countKeys=['sot','keyPass','defSuccess','saves'],otherKeys=['g','a','f','mom'];
+  const countKeys=['sot','keyPass','dribbleSuccess','defSuccess','saves'],otherKeys=['g','a','f','mom'];
   const title=teamDisplayName(team.team)+' 선수별 '+(mode==='edit'?'공유 카운트':mode==='readonly'?'상세 기록':'경기 기록');
   return (hint?'<p class="detail-scroll-hint">'+hint+'</p>':'')+'<div class="detail-table-wrap" tabindex="0" aria-label="'+esc(title)+' 표"><table class="detail-table"><caption class="detail-visually-hidden">'+esc(title)+'</caption><thead><tr><th scope="col">선수</th>'+
-    (counters?'<th scope="col">유효슛</th><th scope="col">키패스</th><th scope="col">수비성공</th><th scope="col">선방</th>':'')+
+    (counters?'<th scope="col">유효슛</th><th scope="col">키패스</th><th scope="col" title="공을 소유한 채 상대를 제친 뒤 공격을 이어간 횟수">드리블 성공</th><th scope="col">수비성공</th><th scope="col">선방</th>':'')+
     (other?'<th scope="col">득점</th><th scope="col">도움</th><th scope="col">개인파울</th><th scope="col">MOM</th><th scope="col">승점</th>':'')+'</tr></thead><tbody>'+players.map(r=>{
     const name=mobile&&records?.canEdit(m,r)
       ? matchPlayerNameButton(m,team.team,r)
@@ -99,7 +99,7 @@ function detailPlayerTable(team,m,mode){
       (counters?countKeys.map(k=>'<td>'+(records?.cellHtml(m,team.team,r,k,!mobile)??esc(r.recordValues[k]??'—'))+'</td>').join(''):'')+
       (other?otherKeys.map(k=>'<td>'+r[k]+'</td>').join('')+'<td>'+team.points+'</td>':'')+'</tr>';
   }).join('')+'</tbody><tfoot><tr><th scope="row">합계</th>'+
-    [...(counters?['sot','keyPass','defSuccess','sv']:[]),...(other?otherKeys:[])].map(k=>'<td>'+players.reduce((sum,r)=>sum+num(r[k]),0)+'</td>').join('')+
+    [...(counters?['sot','keyPass','dribbleSuccess','defSuccess','sv']:[]),...(other?otherKeys:[])].map(k=>'<td>'+players.reduce((sum,r)=>sum+num(r[k]),0)+'</td>').join('')+
     (other?'<td>'+players.length*team.points+'</td>':'')+'</tr></tfoot></table></div>';
 }
 function detailUnassignedHtml(items){

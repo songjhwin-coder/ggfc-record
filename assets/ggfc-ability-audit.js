@@ -6,7 +6,7 @@ window.GGFCAbilityAudit=(()=>{
  const signed=v=>Math.abs(v)<1e-10?'0':(v>0?'+':'')+N(v,6);
  let worker=null,token=0,report=null,page=0,root=null,names=[],timeout=null,assets=null,viewRequest=0;
  const requests={},dailyPages={loss:0,trend:0};
- const counterLabels={sot:'유효슛',keyPass:'키패스',defSuccess:'수비성공',saves:'선방'};
+ const counterLabels={sot:'유효슛',keyPass:'키패스',dribbleSuccess:'드리블 성공',defSuccess:'수비성공',saves:'선방'};
  const counterFields=Object.keys(counterLabels),counterPageSize=12;
  let counterQuery=null,counterSource=null,counterEditorKey='',counterPage=0,counterDays=[];
  const allowed=()=>admin&&GGFC.authorized&&activeView==='abilityaudit';
@@ -334,6 +334,7 @@ window.GGFCAbilityAudit=(()=>{
   if(s.reason==='결석 직접 감점 미사용')return '<p>결석 자체로 BASE를 깎지 않습니다.</p>';
   if(s.reason==='상·하한')return '<p>'+d.min+'~'+d.max+' 범위로 제한합니다.</p>';
   if(s.reason==='지속 부진 BASE 보정')return '<p>부진 지속 '+N(d.streak)+'개 출전 경기일 · '+E(d.form.reason)+'</p>'+d.events.map(e=>'<p>가중 OVR 차감 '+N(e.actual)+' · '+Object.entries(e.loss).map(([k,v])=>k.toUpperCase()+' −'+N(v)).join(' / ')+'</p>').join('');
+  if(s.reason==='드리블 성공 성장')return '<p>기록 '+d.count+'회 × '+N(d.policy.perSuccess)+'점 × DRI 성장률 '+N(d.rate)+' · 경기일 한도 '+N(d.policy.dayCap)+'점 · 연간 누적 '+N(d.annual)+' / '+N(d.policy.yearCap)+'점</p>';
   if(s.reason==='경기 성장')return '<p>승점 '+d.R.pts+' → ×'+N(d.pm)+' · FORM 레벨 '+d.form.level+' → ×'+N(d.fm)+'</p>'+table(['능력치','성장 전 CORE','성장 요소 (배율 적용 전)','합계','승점 × 구간 × FORM','적용 증감'],axes.map(k=>[k.toUpperCase(),N(s.before[k]),Object.entries(d.parts[k]).map(([n,v])=>E(labels[n])+' '+N(v)).join(' + '),N(d.add[k]),N(d.pm)+' × '+N(d.rates[k])+' × '+N(d.fm),deltaCell(s.delta[k])]))+'<p>득점 1골당 '+c.goalPerGoal+' · 유효슛 min(기록 × '+c.teamRecords.sot.rate+', '+c.teamRecords.sot.cap+') · 키패스 min(기록 × '+c.teamRecords.keyPass.rate+', '+c.teamRecords.keyPass.cap+') · 수비성공 min(기록 × '+c.teamRecords.defSuccess.rate+', '+c.teamRecords.defSuccess.cap+')</p><p>도움 구간 '+E(c.assistSteps.map(x=>x.min+'개 이상 → '+x.value).join(' / '))+'<br>선방 구간 '+E(c.saveSteps.map(x=>x.min+'개 이상 → '+x.value).join(' / '))+'</p>';
   if(s.reason==='MOM 보너스')return '<p>MOM '+d.count+'회 × 축별 보너스 × FORM '+N(d.fm)+' (일반 성장 구간·승점 배율은 적용하지 않음)</p><p>'+axes.map(k=>k.toUpperCase()+' '+N(d.rates[k]||0)).join(' · ')+'</p>';
   if(s.reason==='개인파울 감점')return '<p>개인파울 '+d.count+'개 → DEF '+signed(d.penalty)+' · '+E(d.steps.map(x=>x.min+'개 이상 '+x.value).join(' / '))+'</p>';
@@ -350,7 +351,7 @@ window.GGFCAbilityAudit=(()=>{
  }
  function renderDetail(e){
   const r=e.round,el=root.querySelector('[data-detail]');
-  el.innerHTML='<div class="aa-detail"><h3>'+E(e.date)+' · '+(e.type==='sb'?'SoccerBee':'경기 기록')+' 상세</h3>'+(r?'<p>명단 출석 '+(r.att?'있음':'없음')+' · 득점 '+r.g+' · 도움 '+r.a+' · 유효슛 '+r.sot+' · 키패스 '+r.keyPass+' · 수비성공 '+r.defSuccess+' · 선방 '+r.sv+' · MOM '+r.mom+' · 개인파울 '+r.f+' · '+r.w+'승 '+r.d+'무 '+r.l+'패</p>':'')+table(['능력치','변동 전 BASE','당일 순변동','변동 후 BASE'],axes.map(k=>[k.toUpperCase(),N(e.beforeBase[k]),deltaCell(e.delta[k]),N(e.afterBase[k])]))+e.steps.map(s=>'<details><summary>'+E(s.reason)+' <span class="aa-step-total">'+axes.filter(k=>Math.abs(s.delta[k])>1e-10).map(k=>k.toUpperCase()+' '+signed(s.delta[k])).join(' · ')+(!axes.some(k=>Math.abs(s.delta[k])>1e-10)?'변동 없음':'')+'</span></summary>'+detailText(s)+'</details>').join('')+(e.form?'<details><summary>당일 FORM 계산</summary>'+formHtml(e.form)+'</details>':'')+(e.checkpoint&&!report.cfg.growthPolicy?'<details><summary>당일 SLUMP 판정 근거</summary>'+slumpHtml(e.checkpoint)+'</details>':'')+'</div>';
+  el.innerHTML='<div class="aa-detail"><h3>'+E(e.date)+' · '+(e.type==='sb'?'SoccerBee':'경기 기록')+' 상세</h3>'+(r?'<p>명단 출석 '+(r.att?'있음':'없음')+' · 득점 '+r.g+' · 도움 '+r.a+' · 유효슛 '+r.sot+' · 키패스 '+r.keyPass+' · 드리블 성공 '+r.dribbleSuccess+' · 수비성공 '+r.defSuccess+' · 선방 '+r.sv+' · MOM '+r.mom+' · 개인파울 '+r.f+' · '+r.w+'승 '+r.d+'무 '+r.l+'패</p>':'')+table(['능력치','변동 전 BASE','당일 순변동','변동 후 BASE'],axes.map(k=>[k.toUpperCase(),N(e.beforeBase[k]),deltaCell(e.delta[k]),N(e.afterBase[k])]))+e.steps.map(s=>'<details><summary>'+E(s.reason)+' <span class="aa-step-total">'+axes.filter(k=>Math.abs(s.delta[k])>1e-10).map(k=>k.toUpperCase()+' '+signed(s.delta[k])).join(' · ')+(!axes.some(k=>Math.abs(s.delta[k])>1e-10)?'변동 없음':'')+'</span></summary>'+detailText(s)+'</details>').join('')+(e.form?'<details><summary>당일 FORM 계산</summary>'+formHtml(e.form)+'</details>':'')+(e.checkpoint&&!report.cfg.growthPolicy?'<details><summary>당일 SLUMP 판정 근거</summary>'+slumpHtml(e.checkpoint)+'</details>':'')+'</div>';
  }
  return {render,stop};
 })();

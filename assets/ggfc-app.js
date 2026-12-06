@@ -731,7 +731,7 @@ function assertMatchMetadata(list=verifiedRecords().allMatches,options){
 
 function teamRecordTeamKey(value){return String(value||'').normalize('NFKC').replace(/\s/g,'').toUpperCase();}
 // Counted team records come from the app; Excel team sheets are kept only as archived data.
-const APP_TEAM_RECORD_FIELDS=['sot','keyPass','defSuccess','saves'];
+const APP_TEAM_RECORD_FIELDS=['sot','keyPass','dribbleSuccess','defSuccess','saves'];
 // Live public counter input, deliberately kept outside the shared DB and wire format.
 let liveCounterTeamPlayerRecords=[];
 function teamRecordValuePresent(value){return (typeof value==='number'||typeof value==='string')&&String(value).trim()!==''&&Number.isFinite(Number(value))&&Number.isInteger(Number(value))&&Number(value)>=0;}
@@ -962,7 +962,7 @@ function teamRecordAuditHtml(){
  const scoreIssues=[];for(const m of verifiedRecords().matches){for(const [team,score] of [[m.home,m.hs],[m.away,m.as]]){const goals=verifiedRecords().goals.filter(g=>g.id===m.id&&g.team===team).reduce((a,g)=>a+num(g.g),0);if(goals!==num(score))scoreIssues.push([esc(m.date),esc(m.no+' / '+m.round),esc(team),num(score),goals]);}}
  const row=(r,status)=>[esc(r.date),esc([r.no,r.round].filter(Boolean).join(' / ')),esc(r.team),esc(r.player),...APP_TEAM_RECORD_FIELDS.map(k=>esc(r.values?.[k]??r[k]??'—')),esc(status)];
  const rows=[...data.matched.map(r=>row(r,'연결 완료')),...data.issues.map(r=>row(r,r.reason))];
- return '<h4>원본 득점 확인</h4><p>팀 점수와 득점자 합계 불일치 '+scoreIssues.length+'건.</p><div class="tablewrap">'+tbl(['날짜','경기','팀','팀 득점','득점자 합계'].map(t=>({t})),scoreIssues)+'</div><h4>앱 카운트 연결</h4><p>연결 '+data.matched.length+'행 · 확인 필요 '+data.issues.length+'행.</p><div class="tablewrap">'+tbl(['날짜','경기','팀명','선수','유효슛','키패스','수비성공','선방','상태'].map(t=>({t})),rows)+'</div>';
+ return '<h4>원본 득점 확인</h4><p>팀 점수와 득점자 합계 불일치 '+scoreIssues.length+'건.</p><div class="tablewrap">'+tbl(['날짜','경기','팀','팀 득점','득점자 합계'].map(t=>({t})),scoreIssues)+'</div><h4>앱 카운트 연결</h4><p>연결 '+data.matched.length+'행 · 확인 필요 '+data.issues.length+'행.</p><div class="tablewrap">'+tbl(['날짜','경기','팀명','선수','유효슛','키패스','드리블 성공','수비성공','선방','상태'].map(t=>({t})),rows)+'</div>';
 }
 
 function applyUnified(objs){
@@ -2832,7 +2832,7 @@ function playerAbilityRoundRows(player,info){
   const cacheKey=renderCalculationCache?JSON.stringify([player,info]):null;
   if(cacheKey!==null&&renderCalculationCache.rounds.has(cacheKey))return renderCalculationCache.rounds.get(cacheKey).slice();
   const list=abilityMatches(info).filter(m=>normDate(m.date)<abilityCareerStartDate()||playerEligibleOn(player,m.date)), ids=new Set(list.map(m=>m.id)), M={}; list.forEach(m=>M[m.id]=m); const rounds={};
-  const get=(d)=>rounds[d]||(rounds[d]={date:d,att:false,g:0,a:0,sv:0,sot:0,keyPass:0,defSuccess:0,f:0,mom:0,w:0,d:0,l:0,pts:0,games:new Set(),expectedTeam:''});
+  const get=(d)=>rounds[d]||(rounds[d]={date:d,att:false,g:0,a:0,sv:0,sot:0,keyPass:0,dribbleSuccess:0,defSuccess:0,f:0,mom:0,w:0,d:0,l:0,pts:0,games:new Set(),expectedTeam:''});
   const pName=String(player||'').trim();
   const records=verifiedRecords(),attendance=abilityRowsForPlayer(records.attendance,pName);
 
@@ -2881,7 +2881,7 @@ function playerAbilityRoundRows(player,info){
   playerSaveRows().forEach(r=>{if(String(r.player||'').trim()!==pName||!ids.has(r.id))return;const m=M[r.id];if(!m)return;get(normDate(m.date)).sv+=num(r.saves);});
   abilityRowsForPlayer(records.fouls,pName).forEach(r=>{if(!ids.has(r.id))return;const m=M[r.id];if(!m)return;get(normDate(m.date)).f+=num(r.fouls);});
   abilityRowsForPlayer(records.moms,pName).forEach(r=>{if(!ids.has(r.id))return;const m=M[r.id];if(!m)return;get(normDate(m.date)).mom+=num(r.mom);});
-  teamPlayerRecordLinks().matched.forEach(r=>{if(r.player!==pName||!ids.has(r.id))return;const R=get(normDate(M[r.id].date));['sot','keyPass','defSuccess'].forEach(k=>R[k]+=num(r[k]));});
+  teamPlayerRecordLinks().matched.forEach(r=>{if(r.player!==pName||!ids.has(r.id))return;const R=get(normDate(M[r.id].date));['sot','keyPass','dribbleSuccess','defSuccess'].forEach(k=>R[k]+=num(r[k]));});
   const result=Object.values(rounds).sort((a,b)=>a.date.localeCompare(b.date));
   if(cacheKey!==null)renderCalculationCache.rounds.set(cacheKey,result);
   return result.slice();
@@ -2923,7 +2923,7 @@ function playerAbilityRecordAtDate(player,year,half,cutoffDate,includeCarry=true
   const career=Object.assign({},start), careerGrowth={pac:0,sho:0,pas:0,dri:0,def:0,phy:0};
   const allRounds=playerAbilityAllRoundRows(player,effectiveCutoff), sbRows=sbInitial.retests||[];
   const roundForms=new Map(allRounds.map((r,i)=>[r.date,abilityPerformanceForm(player,allRounds.slice(0,i+1),cfg)]));
-  const attendanceLedger={},sustainedState={streak:0,played:0,last:-Infinity,byYear:{},events:[]};
+  const attendanceLedger={},dribbleLedger={},sustainedState={streak:0,played:0,last:-Infinity,byYear:{},events:[]};
   const slumpTimeline=cfg.slump.enabled?playerSlumpTimeline(player,allRounds,roundForms,cfg):[],slumpByDate=new Map(slumpTimeline.map(x=>[x.date,x])),slumpState={byYear:{},events:[],skills:Object.fromEntries(keys.map(k=>[k,0]))};
   const longTimeline=cfg.longForm.enabled?longFormTimeline(allRounds,roundForms,cfg):[],longByDate=new Map(longTimeline.map(x=>[x.date,x])),longState={byYear:{},events:[],skills:Object.fromEntries(keys.map(k=>[k,0]))},absenceLedger={};
 
@@ -2957,6 +2957,7 @@ function playerAbilityRecordAtDate(player,year,half,cutoffDate,includeCarry=true
       phy:0
     }, pm=pointMultiplier(R.pts), roundForm=roundForms.get(R.date), fm=roundForm.growthMultiplier;
     keys.forEach(k=>{const inc=add[k]*pm*abilityGrowthRate(career[k])*fm;career[k]+=inc;careerGrowth[k]+=inc;});
+    careerGrowth.dri+=abilityApplyDribble(career,R,cfg,dribbleLedger);
     const attendanceApplied=abilityApplyAttendance(career,R,cfg,attendanceLedger,fm);keys.forEach(k=>careerGrowth[k]+=attendanceApplied[k]);
     /* MOM은 희소 이벤트 보상(+0.09)이며 FORM 성장배율도 함께 적용한다. */
     const mb=(cfg.mom&&cfg.mom.firstSeasonBonus)||{};
@@ -7268,7 +7269,7 @@ function renderActiveView(v,options={}){
   mobilePageSwipe?.rendered(next);
 }
 // Analysis assets are requested only by an administrator opening this menu.
-const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=a6fc73717da40a45',css:'assets/ggfc-ability-audit.css?v=7d12106e52d3279e',worker:'assets/ggfc-ability-audit-worker.js?v=ed09a30a9e653e66'};
+const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=f03ecd2bef425936',css:'assets/ggfc-ability-audit.css?v=7d12106e52d3279e',worker:'assets/ggfc-ability-audit-worker.js?v=545c8f8af69c9663'};
 let abilityAuditLoader=null;
 function renderAbilityAudit(){
  const root=document.getElementById('abilityAuditRoot');
@@ -8732,6 +8733,16 @@ function abilityFormAtLastAppearance(player,cutoff,roundForms,cfg){
  const evaluation=abilityPerformanceForm(player,rounds,cfg,true);
  return {...evaluation,asOf,growthMultiplier:growth.growthMultiplier};
 }
+const DRIBBLE_GROWTH=Object.freeze({perSuccess:0.02,dayCap:0.08,yearCap:1});
+function abilityApplyDribble(career,R,cfg,ledger){
+ if(!(R.dribbleSuccess>0))return 0;
+ const year=R.date.slice(0,4),used=num(ledger[year]);
+ const wanted=R.dribbleSuccess*DRIBBLE_GROWTH.perSuccess*abilityGrowthRate(career.dri);
+ const inc=Math.max(0,Math.min(wanted,DRIBBLE_GROWTH.dayCap,DRIBBLE_GROWTH.yearCap-used,num(cfg.scoreMax)-career.dri));
+ career.dri+=inc;
+ ledger[year]=used+inc;
+ return inc;
+}
 function abilityApplyAttendance(career,R,cfg,ledger,fm){
  const year=R.date.slice(0,4),used=ledger[year]||(ledger[year]={}),applied={};
  for(const k of ['pac','sho','pas','dri','def','phy']){
@@ -8764,7 +8775,7 @@ function abilityPolicyGuideHtml(c){
  return abilityPolicyHtml(c)+
  '<h3>기록지 기반 BASE 성장</h3><p>'+c.initialSkills.careerStartYear+'년부터 실제 기록을 시간순으로 다시 계산합니다. 시즌마다 초기화하지 않습니다. SHO '+c.initialSkills.fallbackSho+' / PAS '+c.initialSkills.fallbackPas+'로 시작하고 SoccerBee 초기값과 유효 재측정을 반영합니다.</p>'+
  table(['항목','현재 적용 요율'],[['득점 → SHO','1골당 '+c.goalPerGoal],['도움 → PAS',steps(c.assistSteps)],['선방 → DEF',steps(c.saveSteps)],['유효슛 → SHO',c.teamRecords.sot.rate+' / 일자 기본 상한 '+c.teamRecords.sot.cap],['키패스 → PAS',c.teamRecords.keyPass.rate+' / 일자 기본 상한 '+c.teamRecords.keyPass.cap],['수비성공 → DEF',c.teamRecords.defSuccess.rate+' / 일자 기본 상한 '+c.teamRecords.defSuccess.cap],['MOM','PAC 제외 각 축 '+c.mom.firstSeasonBonus.sho+' · 성장 완화 적용']])+
- '<p>경기 기록 성장 = 해당 축 기록 가산 × 승점 배율 × 현재 능력 성장률 × FORM 성장 배율. 출석은 별도로 실제 명단 출석일당 한 번 반영하고, 각 능력치의 연간 출석 기여는 '+p.attendanceAxisCap+'점을 넘지 않습니다. 공식 출석이 없는 활동 기록에 출석 보너스를 주지 않습니다. 기록 가산은 초기에도 반영하지만 '+p.minimumMatches+'경기 전 평가는 잠정입니다.</p>'+
+ '<p>경기 기록 성장 = 해당 축 기록 가산 × 승점 배율 × 현재 능력 성장률 × FORM 성장 배율. 출석은 별도로 실제 명단 출석일당 한 번 반영하고, 각 능력치의 연간 출석 기여는 '+p.attendanceAxisCap+'점을 넘지 않습니다. 드리블 성공은 1회당 '+DRIBBLE_GROWTH.perSuccess+'점에 DRI 성장률을 적용한 뒤 같은 경기일 최대 '+DRIBBLE_GROWTH.dayCap+'점, 1~12월 최대 '+DRIBBLE_GROWTH.yearCap.toFixed(2)+'점을 BASE DRI에 더합니다. 예를 들어 성장률 1배에서 하루 3회는 +0.06점, 5회는 +0.08점입니다. 승점·FORM 배율은 드리블에 적용하지 않습니다. 공식 출석이 없는 활동 기록에 출석 보너스를 주지 않습니다. 기록 가산은 초기에도 반영하지만 '+p.minimumMatches+'경기 전 평가는 잠정입니다.</p>'+
  table(['축','출석 1일 기본 가산','연간 출석 기여 한도'],['pac','sho','pas','dri','def','phy'].map(k=>[k.toUpperCase(),c.attendance[k],c.attendance[k]>0?p.attendanceAxisCap:0]))+
  '<h3>최근 실제 출전 '+c.form.window+'경기 FORM</h3><p>경기일 5회가 아니라 실제 경기ID '+c.form.window+'개를 사용합니다. 최소 '+p.minimumMatches+'경기 이후 최근 '+c.form.window+'경기와 그 직전 최대 '+p.baselineGames+'경기(최소 '+p.minimumBaseline+'경기)를 비교합니다. 최근 가중치는 35/25/20/12/8%입니다. 과거 경기당 평균 '+p.smoothingMatches+'경기 분량을 섞어 적은 표본의 우연을 완화합니다.</p>'+
  '<p>SHO 흐름은 득점 40%·유효슛 60%, PAS 흐름은 도움 40%·키패스 60%, 필드 DEF 흐름은 수비성공으로 봅니다. 역할 비중은 PV 55/30/15, AL 35/35/30, FS 15/25/60%입니다. 골키퍼는 선방률 70%·15분당 실점 30%이며 선방·실점·시간과 두 기간 합계 '+p.minimumKeeperShots+'회 이상 상대 유효슛을 확인합니다.</p>'+
