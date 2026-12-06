@@ -3147,7 +3147,8 @@ body:not(.admin-mode) .view>.head>p,body:not(.admin-mode) .view>.insight-page-he
 @media(max-width:620px){.ggfc-panel-toggle>summary{font-size:12px}.career-tier-options label{width:100%}.career-tier-options select{max-width:none}.career-frame-rules li{grid-template-columns:1fr}}
 /* V3.25.8: existing player-card skins, lazily rendered squad gallery. */
 .ts-card-gallery{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:18px 12px;align-items:start;justify-items:center}
-.ts-player-card-button{border:0;background:transparent;color:inherit;padding:0;min-width:0;text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:7px;width:200px;border-radius:10px}
+.ts-roster-card,.ts-player-card-button{width:200px}
+.ts-player-card-button{border:0;background:transparent;color:inherit;padding:0;min-width:0;text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:7px;border-radius:10px}
 .ts-player-card-button:focus-visible{outline:3px solid var(--accent,#2783de);outline-offset:4px}
 .ts-player-card-stage{position:relative;display:block;width:200px;height:300px;flex:none}
 .ts-card-gallery .ggfc-player-card{width:400px!important;height:600px!important;max-width:none!important;margin:0!important;transform:scale(.5)!important;transform-origin:top left!important;position:absolute;inset:0;text-align:left}
@@ -3161,7 +3162,7 @@ body:not(.admin-mode) .view>.head>p,body:not(.admin-mode) .view>.insight-page-he
 .player-card-goalkeeper{padding:16px;border:1px solid var(--line,#d4e1ee);border-radius:12px;margin:16px 0}
 .player-card-goalkeeper>.player-card-metric{display:inline-flex;flex-direction:column;margin:6px 16px 6px 0}
 .couple-score-bar .recordPoints,.couple-key.recordPoints{background:#148c81}
-@media(max-width:620px){.ts-card-gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 4px;padding:12px 6px}.ts-player-card-button,.ts-player-card-stage{width:144px}.ts-player-card-stage{height:216px}.ts-card-gallery .ggfc-player-card{transform:scale(.36)!important}.ts-player-card-caption{font-size:12px}}
+@media(max-width:620px){.ts-card-gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 4px;padding:12px 6px}.ts-roster-card,.ts-player-card-button,.ts-player-card-stage{width:144px}.ts-player-card-stage{height:216px}.ts-card-gallery .ggfc-player-card{transform:scale(.36)!important}.ts-player-card-caption{font-size:12px}}
 /* V3.25.9 compact, scrollable record tables */
 .head.insight-page-head h2{color:#fff;margin:0}.head.insight-page-head p{color:#b8cadf;margin-top:8px}.head.insight-page-head label{color:#fff}.head.insight-page-head .insight-date-controls{margin-top:10px}
 #playerTable,.ability-table-wrap{max-height:min(68vh,680px);overflow:auto;position:relative;isolation:isolate;scrollbar-gutter:stable}
@@ -4171,14 +4172,8 @@ body:not(.admin-mode) #v-interleague :is(.note,.head>p){display:none!important}
   padding:3px 6px;border-radius:5px;background:#101722;
  }
  .ggfc-mobile .detail-match-fullscreen .match-video-dock+.match-split-handle+.match-record-scroll{grid-area:1 / 3;margin-top:max(53px,calc(env(safe-area-inset-top,0px) + 49px));padding:5px max(5px,env(safe-area-inset-right,0px)) max(5px,env(safe-area-inset-bottom,0px)) 5px;scrollbar-gutter:auto}
- .match-player-list{display:grid;gap:12px}
- .match-player-list section{display:grid;gap:4px}
- .match-player-list h3{margin:2px 0 1px;padding:3px 2px;font-size:13px;overflow-wrap:anywhere;color:var(--text)}
  .ggfc-mobile .detail-match-fullscreen .match-player-list h3 .team-chip{gap:5px}
  .ggfc-mobile .detail-match-fullscreen .match-player-list h3 .team-logo-sm{width:22px;height:22px}
- .match-player-list .match-player-edit-trigger{width:100%;min-height:40px;border-color:var(--border);background:var(--soft);color:var(--text);text-align:left;padding:4px 7px;font-size:13px}
- .match-player-list .match-player-edit-trigger:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
- .match-player-list .detail-note{margin:0;font-size:12px}
  .ggfc-mobile .match-video-dock~.match-record-scroll .match-player-editor{padding:4px;border:0;background:var(--canvas);color:var(--text);overflow-wrap:anywhere}
  .ggfc-mobile .match-video-dock~.match-record-scroll .match-player-editor :is(h3,.match-detail-back,.match-player-edit-field dt){color:var(--text)}
  .ggfc-mobile .match-video-dock~.match-record-scroll .match-player-editor-team{color:var(--text2)}
@@ -4212,7 +4207,17 @@ body:not(.admin-mode) #v-interleague :is(.note,.head>p){display:none!important}
  .match-player-edit-field{padding:4px 0}
 }
 
-/* Wide PC match view: video and result on the left, editable tables on the right. */
+.match-player-list{display:grid;gap:12px}
+.match-player-list section{display:grid;gap:4px}
+.match-player-list h3{margin:2px 0 1px;padding:3px 2px;font-size:13px;overflow-wrap:anywhere;color:var(--text)}
+.match-player-list .match-player-edit-trigger{width:100%;min-height:40px;border-color:var(--border);background:var(--soft);color:var(--text);text-align:left;padding:4px 7px;font-size:13px}
+.match-player-list .match-player-edit-trigger:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.match-player-list .detail-note{margin:0;font-size:12px}
+html:not(.ggfc-mobile) .match-player-records .match-player-editor{background:var(--canvas);border-color:var(--border)}
+html:not(.ggfc-mobile) .match-player-records .match-player-editor :is(h3,.match-detail-back,.match-player-edit-field dt){color:var(--text)}
+html:not(.ggfc-mobile) .match-player-records .match-player-editor-team{color:var(--text2)}
+
+/* Wide PC match view: video and result on the left, player input on the right. */
 @media (min-width:821px){
  html:not(.ggfc-mobile) .detail-match-fullscreen .ggfc-detail-body:has(>.match-split-handle){
   --match-split-min-records:432px;
@@ -4257,14 +4262,6 @@ body:not(.admin-mode) #v-interleague :is(.note,.head>p){display:none!important}
  }
  html:not(.ggfc-mobile) .detail-match-fullscreen .match-split-handle+.match-record-scroll .detail-team-columns{grid-template-columns:minmax(0,1fr)}
  html:not(.ggfc-mobile) .detail-match-fullscreen .match-split-handle+.match-record-scroll .detail-table{border-collapse:separate;border-spacing:0}
- html:not(.ggfc-mobile) .detail-match-fullscreen .match-player-records .detail-section{padding:12px 6px}
- html:not(.ggfc-mobile) .detail-match-fullscreen .match-player-records .detail-table{min-width:0}
- html:not(.ggfc-mobile) .detail-match-fullscreen .match-player-records .detail-table :is(th,td){padding-inline:3px}
- html:not(.ggfc-mobile) .detail-match-fullscreen .match-player-records .detail-table th:first-child{min-width:70px;max-width:135px;white-space:normal;overflow-wrap:anywhere}
- html:not(.ggfc-mobile) .detail-match-fullscreen .match-player-records .match-record-row-actions{flex-wrap:wrap;gap:3px}
- html:not(.ggfc-mobile) .detail-match-fullscreen .match-player-records .match-count-cell{gap:2px}
- html:not(.ggfc-mobile) .detail-match-fullscreen .match-player-records .match-count-cell button{width:17px;padding:0;font-size:15px}
- html:not(.ggfc-mobile) .detail-match-fullscreen .match-player-records .match-count-cell input{width:32px;font-size:11px}
  html:not(.ggfc-mobile) .detail-match-fullscreen .match-split-handle+.match-record-scroll .detail-table th:first-child{position:sticky;left:0;z-index:2;background:#fff}
  html:not(.ggfc-mobile) .detail-match-fullscreen .match-split-handle+.match-record-scroll .detail-table thead th:first-child{background:#edf2f8}
  html:not(.ggfc-mobile) .detail-match-fullscreen .match-split-handle+.match-record-scroll .detail-table tfoot th:first-child{background:#f0f5fb}

@@ -195,7 +195,14 @@ function renderTeamSquad(){
   const ensureCards=()=>{
    if(panel.dataset.cardsReady)return;
    const careerMap=careerFrameStatsMap(query.asOf),editionYear=latestMatchDate().slice(0,4);
-   panel.replaceChildren(...team.members.map(member=>squadPlayerCard(member,team.team,query,careerMap,editionYear)));
+   panel.replaceChildren(...team.members.map(member=>{
+    const item=document.createElement('article');
+    item.className='ts-roster-card';
+    item.append(squadPlayerCard(member,team.team,query,careerMap,editionYear));
+    const meta=playerCardBaseFormHtml(member.ability)||'<div class="pc-ability-meta-row"><span>BASE <b>—</b></span><span class="pc-form-badge normal">FORM 평가 보류</span></div>';
+    item.insertAdjacentHTML('beforeend','<div class="atr-ability-meta">'+meta+'</div>');
+    return item;
+   }));
    panel.dataset.cardsReady='1';
   };
   const ensureCompact=()=>{

@@ -79,28 +79,27 @@ function matchPlayerNameButton(m,team,row){
   const key=appTeamRecordKey(m,team,row.player);
   return '<button type="button" class="match-player-edit-trigger" data-match-player-edit="'+esc(key)+'" aria-label="'+esc(row.player+' 기록 보기')+'">'+esc(row.player)+'</button>';
 }
-function detailPlayerTable(team,m,mode){
+function detailPlayerTable(team,m,counters){
   const players=team.rows.filter(r=>r.att&&!r.ownGoal);
   if(!players.length)return '<div class="detail-empty">이 경기에 출석한 선수가 없습니다.</div>';
-  const mobile=mode==='combined',counters=mode!=='readonly',other=mode!=='edit';
   const records=window.GGFCMatchRecords;
-  const hint=mobile?'선수 이름을 눌러 기록을 수정하세요. 표는 좌우로 밀어 볼 수 있습니다.':'';
+  const hint=counters?'선수 이름을 눌러 기록을 수정하세요. 표는 좌우로 밀어 볼 수 있습니다.':'';
   const countKeys=['sot','keyPass','dribbleSuccess','defSuccess','saves'],otherKeys=['g','a','f','mom'];
-  const title=teamDisplayName(team.team)+' 선수별 '+(mode==='edit'?'공유 카운트':mode==='readonly'?'상세 기록':'경기 기록');
+  const title=teamDisplayName(team.team)+' 선수별 '+(counters?'경기 기록':'상세 기록');
   return (hint?'<p class="detail-scroll-hint">'+hint+'</p>':'')+'<div class="detail-table-wrap" tabindex="0" aria-label="'+esc(title)+' 표"><table class="detail-table"><caption class="detail-visually-hidden">'+esc(title)+'</caption><thead><tr><th scope="col">선수</th>'+
     (counters?'<th scope="col">유효슛</th><th scope="col">키패스</th><th scope="col" title="공을 소유한 채 상대를 제친 뒤 공격을 이어간 횟수">드리블 성공</th><th scope="col">수비성공</th><th scope="col">선방</th>':'')+
-    (other?'<th scope="col">득점</th><th scope="col">도움</th><th scope="col">개인파울</th><th scope="col">MOM</th><th scope="col">승점</th>':'')+'</tr></thead><tbody>'+players.map(r=>{
-    const name=mobile&&records?.canEdit(m,r)
+    '<th scope="col">득점</th><th scope="col">도움</th><th scope="col">개인파울</th><th scope="col">MOM</th><th scope="col">승점</th></tr></thead><tbody>'+players.map(r=>{
+    const name=counters&&records?.canEdit(m,r)
       ? matchPlayerNameButton(m,team.team,r)
       : esc(r.player);
     const keeper=r.keeper?' <small class="match-keeper-badge" title="'+(r.keeperSource==='MATCH'?'경기 지정 골키퍼':'선수명단 골키퍼')+'">GK</small>':'';
     return '<tr'+(counters?matchRecordRowAttrs(m,team.team,r):'')+'><th scope="row" class="squad-present">'+name+keeper+
-      (other&&r.role&&r.role!=='선수'?' <small>('+esc(r.role)+')</small>':'')+(mode==='edit'?records?.rowActionsHtml(m,team.team,r)||'':'')+'</th>'+
-      (counters?countKeys.map(k=>'<td>'+(records?.cellHtml(m,team.team,r,k,!mobile)??esc(r.recordValues[k]??'—'))+'</td>').join(''):'')+
-      (other?otherKeys.map(k=>'<td>'+r[k]+'</td>').join('')+'<td>'+team.points+'</td>':'')+'</tr>';
+      (r.role&&r.role!=='선수'?' <small>('+esc(r.role)+')</small>':'')+'</th>'+
+      (counters?countKeys.map(k=>'<td>'+(records?.cellHtml(m,team.team,r,k,false)??esc(r.recordValues[k]??'—'))+'</td>').join(''):'')+
+      otherKeys.map(k=>'<td>'+r[k]+'</td>').join('')+'<td>'+team.points+'</td></tr>';
   }).join('')+'</tbody><tfoot><tr><th scope="row">합계</th>'+
-    [...(counters?['sot','keyPass','dribbleSuccess','defSuccess','sv']:[]),...(other?otherKeys:[])].map(k=>'<td>'+players.reduce((sum,r)=>sum+num(r[k]),0)+'</td>').join('')+
-    (other?'<td>'+players.length*team.points+'</td>':'')+'</tr></tfoot></table></div>';
+    [...(counters?['sot','keyPass','dribbleSuccess','defSuccess','sv']:[]),...otherKeys].map(k=>'<td>'+players.reduce((sum,r)=>sum+num(r[k]),0)+'</td>').join('')+
+    '<td>'+players.length*team.points+'</td></tr></tfoot></table></div>';
 }
 function detailUnassignedHtml(items){
   if(!items.length)return '';
@@ -155,18 +154,17 @@ function matchDetailHtml(data){
   const divider='<div class="match-split-handle" role="separator" tabindex="0" aria-label="영상과 경기 기록 너비 조절" aria-orientation="vertical" aria-controls="matchRecordScroll" title="좌우로 드래그하여 너비 조절"><span aria-hidden="true">↔</span></div>';
   return video+divider+'<div class="match-record-scroll" id="matchRecordScroll" tabindex="0" aria-label="경기 결과와 선수별 기록">'+matchDetailRecordsHtml(data,'',compactMatchRecords(!!video))+'</div>';
 }
-function matchDetailRecordsHtml(data,playerKey,compact=false){
-  const mobile=document.documentElement.classList.contains('ggfc-mobile');
-  if(mobile&&playerKey){
-    for(const team of data.teams){
-      const row=team.rows.find(r=>appTeamRecordKey(data.match,team.team,r.player)===playerKey);
-      if(row){
-        const editor=window.GGFCMatchRecords?.playerEditorHtml(data.match,team.team,row);
-        if(editor)return editor;
-        break;
-      }
-    }
+function matchDetailPlayerEditorHtml(data,playerKey){
+  if(!playerKey)return '';
+  for(const team of data.teams){
+    const row=team.rows.find(r=>appTeamRecordKey(data.match,team.team,r.player)===playerKey);
+    if(row)return window.GGFCMatchRecords?.playerEditorHtml(data.match,team.team,row)||'';
   }
+  return '';
+}
+function matchDetailRecordsHtml(data,playerKey,compact=false){
+  const mobile=document.documentElement.classList.contains('ggfc-mobile'),editor=matchDetailPlayerEditorHtml(data,playerKey);
+  if(mobile&&editor)return editor;
   if(compact)return matchTeamPlayerListHtml(data);
   const m=data.match,round=recordMatchRoundNumber(m),ground=matchGround(m);
   const meta=[normDate(m.date),matchCompetition(m),halfLabel(matchHalfKey(m)),round?round+'R':'',m.round,m.no,ground?ground+'구장':''].filter(Boolean);
@@ -176,20 +174,19 @@ function matchDetailRecordsHtml(data,playerKey,compact=false){
       '<div class="detail-score-team">'+fixtureLogoHtml(t.team)+'<strong>'+esc(teamDisplayName(t.team))+'</strong><span class="detail-team-result">'+detailResultLabel(t.result)+' · 승점 '+t.points+(t.group?' · '+esc(leagueGroupLabel(t.group)):'')+'</span>'+
       '<div class="detail-scorers"><span>득점자</span><b>'+(teamScorers(m,t.team,true)||'없음')+'</b></div></div>'
     ).join('')+'</div>'+matchYoutubeButtonsHtml(m,false)+(window.GGFCMatchRecords?.permissionMarkerHtml()||'')+(forfeitText(m)?'<p class="detail-notice">'+esc(forfeitText(m))+' · 승패와 승점은 몰수패 판정을 적용합니다.</p>':'');
-  const teamSections=mode=>'<div class="detail-team-columns">'+data.teams.map(t=>{
+  const teamSections=counters=>'<div class="detail-team-columns">'+data.teams.map(t=>{
     const opening='<section class="detail-section"><h3>'+teamChip(t.team)+'</h3>';
-    if(mode==='edit')return opening+detailPlayerTable(t,m,mode)+'</section>';
     return opening+'<p class="detail-note">감독: '+esc(t.coaches.join(', ')||'미등록')+' · 코치: '+esc(t.assistants.join(', ')||'미등록')+(t.squadDate?' · '+esc(t.squadDate)+' 스쿼드 기준':' · 해당 경기일 이전 팀스쿼드 없음')+'</p>'+detailMetricGrid([
-      ['팀 득점',t.score],['도움',t.totals.a],['적용 팀파울',t.fouls],['개인파울 합계',t.totals.f],...(mode==='combined'?[['선방',t.totals.sv]]:[]),['MOM',t.totals.mom]
-    ])+'<p class="detail-foul-note">팀파울 = 개인파울 + 추가 파울 · 추가 파울 '+t.rawFouls+'</p>'+detailPlayerTable(t,m,mode)+(t.totals.ownGoal?'<p class="detail-note">자책골·베네핏 표기 '+t.totals.ownGoal+'골은 등록된 팀의 득점 기록에 포함됩니다.</p>':'')+
+      ['팀 득점',t.score],['도움',t.totals.a],['적용 팀파울',t.fouls],['개인파울 합계',t.totals.f],...(counters?[['선방',t.totals.sv]]:[]),['MOM',t.totals.mom]
+    ])+'<p class="detail-foul-note">팀파울 = 개인파울 + 추가 파울 · 추가 파울 '+t.rawFouls+'</p>'+detailPlayerTable(t,m,counters)+(t.totals.ownGoal?'<p class="detail-note">자책골·베네핏 표기 '+t.totals.ownGoal+'골은 등록된 팀의 득점 기록에 포함됩니다.</p>':'')+
     (t.totals.g!==t.score?'<p class="detail-notice">팀 점수 '+t.score+'골 / 등록 득점자 합계 '+t.totals.g+'골</p>':'')+'</section>';
   }).join('')+'</div>';
   const otherRecords='<p class="detail-note">선수 기록표와 합계는 이 경기의 출석 명단을 기준으로 표시합니다.</p>'+detailUnassignedHtml(data.unassigned)+(m.memo||m.note?'<section class="detail-section"><h3>비고</h3><p class="detail-note detail-prewrap">'+esc([m.memo,m.note].filter(Boolean).join('\n'))+'</p></section>':'');
   const inputHeader='<p class="match-zero-guide">미기록은 기본 0회입니다. 모두 실제 0회이면 확정을 누른 뒤 공유 저장하세요. 기록이 있으면 횟수를 입력하고 공유 저장하세요.</p>';
   const start='<div class="match-player-records" tabindex="0" aria-label="양 팀 선수별 경기 기록">';
-  return mobile?summary+'</div>'+start+inputHeader+teamSections('combined')+otherRecords+'</div>':
-    summary+'<div class="match-detail-readonly" aria-label="경기 상세 기록">'+teamSections('readonly')+otherRecords+'</div></div>'+
-    start+inputHeader+teamSections('edit')+'</div>';
+  return mobile?summary+'</div>'+start+inputHeader+teamSections(true)+otherRecords+'</div>':
+    summary+'<div class="match-detail-readonly" aria-label="경기 상세 기록">'+teamSections(false)+otherRecords+'</div></div>'+
+    start+(editor||matchTeamPlayerListHtml(data))+'</div>';
 }
 function matchDetailAttrs(m){
   if(!detailMatchKey(m.id))return '';
@@ -277,14 +274,23 @@ function refreshMatchDetailRecords(offsets){
 }
 function selectMatchPlayer(button){
   const panel=button.closest('.match-record-scroll'),state=ggfcDetailState;
-  if(!panel||state?.kind!=='match'||!document.documentElement.classList.contains('ggfc-mobile'))return;
+  if(!panel||state?.kind!=='match')return;
   if(button.hasAttribute('data-match-player-edit')){
     state.playerListScroll=matchRecordScrollOffsets(panel);
     state.playerEditKey=button.dataset.matchPlayerEdit;
-    refreshMatchDetailRecords(null);
-    panel.querySelector('.match-player-editor')?.focus({preventScroll:true});
+    const mobile=document.documentElement.classList.contains('ggfc-mobile');
+    const [outer,summary]=state.playerListScroll;
+    refreshMatchDetailRecords(mobile?null:[outer,summary]);
+    const editor=panel.querySelector('.match-player-editor');
+    if(!mobile)editor?.scrollIntoView({block:'nearest'});
+    editor?.focus({preventScroll:true});
   }else{
     const playerKey=state.playerEditKey,offsets=state.playerListScroll;
+    const mobile=document.documentElement.classList.contains('ggfc-mobile');
+    if(!mobile&&offsets){
+      const summary=panel.querySelector('.match-detail-summary');
+      if(summary)offsets[1]=[summary.scrollLeft,summary.scrollTop];
+    }
     state.playerEditKey='';state.playerListScroll=null;
     refreshMatchDetailRecords(offsets);
     const trigger=[...panel.querySelectorAll('[data-match-player-edit]')].find(el=>el.dataset.matchPlayerEdit===playerKey);
