@@ -3960,6 +3960,15 @@ body:not(.admin-mode) #v-interleague :is(.note,.head>p){display:none!important}
 .atr-ability-meta .pc-ability-meta-row>span:first-child{background:#e0eaf4;color:#12365b;backdrop-filter:none}
 .atr-ability-meta .pc-form-badge{max-width:100%;overflow-wrap:anywhere;text-align:center}
 #playerCardMask .player-card-dialog:focus{outline:none}
+#playerCardClose{
+ position:fixed;z-index:80;
+ top:max(12px,calc(env(safe-area-inset-top,0px) + 8px));
+ right:max(12px,calc(env(safe-area-inset-right,0px) + 8px));
+ display:grid;place-items:center;width:44px;height:44px;padding:0;
+ border:1px solid #c39e6d;border-radius:50%;background:#181410;color:#fff;
+ font:700 30px/1 system-ui,sans-serif;touch-action:manipulation;
+}
+#playerCardClose:focus-visible{outline:2px solid #fff;outline-offset:3px}
 @media(max-width:620px){.atr-ability-meta{padding:8px 4px;font-size:10px}}
 
 /* V3.25.74: horizontal community icons, menu pictograms and flexible rating cards. */
@@ -4296,5 +4305,7 @@ body:not(.admin-mode) #v-interleague :is(.note,.head>p){display:none!important}
 .counter-review-fixture{margin-top:8px;padding:10px 12px;border:1px solid var(--border);border-radius:8px}
 .counter-review-fixture p{margin:0;overflow-wrap:anywhere}
 .counter-review-fixture time{display:block;font-size:.85em}
+.counter-review-sources{display:grid;gap:2px;text-align:left}
+.counter-review-source{font-weight:700}
 .counter-review-more{margin-top:8px}
 @media(max-width:520px){.counter-review-ranking :is(th,td):not(.counter-review-detail-cell){padding:7px 5px;font-size:12px}}

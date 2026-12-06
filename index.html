@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>GGFC 기록센터 · 3.25.126</title>
 <script src="assets/ggfc-appearance.js?v=39b1b66cfbb74bbb"></script>
-<link rel="stylesheet" href="assets/ggfc.css?v=20debc14e8513268">
+<link rel="stylesheet" href="assets/ggfc.css?v=22c7d966cef63ab6">
 <link rel="stylesheet" href="assets/ggfc-startup.css?v=b5fd1b48a5b8a90a">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
@@ -663,7 +663,7 @@
         <label>반기<select id="counterReviewHalf"><option value="H1">상반기</option><option value="H2">하반기</option></select></label>
         <button type="button" id="counterReviewRefresh" class="btn">공유 기록 다시 불러오기</button>
       </div>
-      <p class="note">저장률은 선수 기록이 공유 저장된 대진 수를 해당 선수의 출석 대진 수로 나눈 값입니다. 같은 선수의 기록을 같은 대진에서 다시 저장해도 한 경기로 집계합니다.</p>
+      <p class="note">저장률은 공유 저장된 대진 수를 해당 선수의 출석 대진 수로 나눈 값입니다. 대진마다 마지막으로 반영된 저장 경로를 표시하며, 같은 대진을 다시 저장해도 한 경기로 집계합니다.</p>
       <p id="counterReviewStatus" class="note" role="status"></p>
       <div id="counterReviewData" class="counter-review-data"></div>
     </div>
@@ -959,6 +959,7 @@
 
 <div class="player-card-mask" id="playerCardMask" aria-hidden="true">
   <div class="player-card-dialog" role="dialog" aria-modal="true" aria-label="선수 카드" tabindex="-1">
+    <button class="player-card-close" id="playerCardClose" type="button" aria-label="선수카드 닫기" data-export-ignore>×</button>
     <div class="player-card-stage" id="playerCardStage">
       <span class="player-card-motion-status" id="playerCardMotionStatus" role="status" hidden></span>
       <div class="player-card-upper">
@@ -1157,7 +1158,7 @@
 
 <script defer src="firebase-config.js"></script>
 <script defer src="assets/ggfc-sync.js?v=5b3ca1963ce0d0fc"></script>
-<script defer src="assets/ggfc-mobile.js?v=858277b70eb595f1"></script>
+<script defer src="assets/ggfc-mobile.js?v=f85e31726f4d3b84"></script>
 <script defer src="assets/ggfc-details.js?v=0e51430de71d7bdc"></script>
 <script defer src="assets/ggfc-squad.js?v=d9dec9655bcb8592"></script>
 <script defer src="assets/ggfc-card-design.js?v=fb7adc3809bbdb94"></script>
@@ -1169,10 +1170,10 @@
 <script defer src="assets/ggfc-soccerbee-roster.js?v=56188d7a6345e57e"></script>
 <script defer src="assets/ggfc-manager.js?v=26c07a0d273dcfe8"></script>
 <script defer src="assets/ggfc-home.js?v=6715f7345aa950ff"></script>
-<script defer src="assets/ggfc-app.js?v=1e2a2898664a7f16"></script>
-<script defer src="assets/ggfc-public-counters.js?v=8e29a3706a3888dc"></script>
-<script defer src="assets/ggfc-counter-reviews.js?v=e231e6093b17a02a"></script>
-<script defer src="assets/ggfc-match-records.js?v=c275f8463a7f9c38"></script>
+<script defer src="assets/ggfc-app.js?v=88be7680a0dfcbd8"></script>
+<script defer src="assets/ggfc-public-counters.js?v=c4ec638c6d81d5af"></script>
+<script defer src="assets/ggfc-counter-reviews.js?v=c1b48be842422c36"></script>
+<script defer src="assets/ggfc-match-records.js?v=ef57c996f64be215"></script>
 <script defer src="assets/ggfc-player-table.js?v=1a699e99f0047258"></script>
 <script defer src="assets/ggfc-admin-password.js?v=89e60e87013241cf"></script>
 <script defer src="assets/ggfc-thumbnail-access.js?v=ab52e68c83a50fde"></script>

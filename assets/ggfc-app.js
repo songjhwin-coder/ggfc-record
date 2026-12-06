@@ -2982,11 +2982,12 @@ function playerAbilityRecordAtDate(player,year,half,cutoffDate,includeCarry=true
   // Keep growth/retest calculations on the unpenalized core; project SLUMP only for output.
   const coreSkills={...career},slumpProjected=GGFCSlump.project(coreSkills,slumpState,cfg.scoreMin);
   keys.forEach(k=>{careerGrowth[k]+=slumpProjected[k]-career[k];career[k]=slumpProjected[k];});
-  /* V3.24: BASE는 Career 원점수, FORM은 최근 5R 상태, CURRENT는 BASE OVR에만 FORM 보정을 적용한다. */
+  // Only the displayed FORM and its CURRENT adjustment use the last appearance.
+  // Daily growth, sustained decline and SLUMP still use the original round evaluations.
   const vals=Object.assign({},career), displayVals={}; keys.forEach(k=>displayVals[k]=Math.floor(num(vals[k])));
   const weightSum=keys.reduce((t,k)=>t+Math.max(0,num(ow[k])),0);
   const baseOvrRaw=weightSum>0?keys.reduce((t,k)=>t+num(vals[k])*Math.max(0,num(ow[k])),0)/weightSum:keys.reduce((t,k)=>t+num(vals[k]),0)/6;
-  const baseOvr=Math.floor(baseOvrRaw), form=abilityPerformanceForm(player,allRounds,cfg), currentOvrRaw=Math.max(num(cfg.scoreMin),Math.min(num(cfg.scoreMax),baseOvrRaw+form.modifier)), currentOvr=Math.round(currentOvrRaw), ovr=baseOvr;
+  const baseOvr=Math.floor(baseOvrRaw), form=abilityFormAtLastAppearance(player,effectiveCutoff,roundForms,cfg), currentOvrRaw=Math.max(num(cfg.scoreMin),Math.min(num(cfg.scoreMax),baseOvrRaw+form.modifier)), currentOvr=Math.round(currentOvrRaw), ovr=baseOvr;
   const baseFloor=Math.floor(baseOvrRaw), ovrProgress=baseFloor>=num(cfg.scoreMax)?100:Math.max(0,Math.min(100,(baseOvrRaw-baseFloor)*100)), nextBaseOvr=Math.min(num(cfg.scoreMax),baseFloor+1);
   const rounds=playerAbilityRoundRows(player,info).filter(r=>r.date<=effectiveCutoff), periodBasis=rounds.length, summary=abilitySeasonStats(rounds,periodBasis), team=playerSquadDisplayTeam(player,{asOf:effectiveCutoff,comp:'정규리그'});
   /* 화면의 누적 결석R은 선택 반기/기준일까지의 Round 안에서 계산한다. Career 결석감점은 Career 시작일부터 누적된 전체 결석을 그대로 사용한다. */
@@ -3341,7 +3342,7 @@ function abilityRiserDeltasHtml(ups){
 function playerCardBaseFormHtml(record){
   if(!record)return '';
   const f=record.form||{level:0,status:abilityFormStatus(0)},status=f.status||abilityFormStatus(f.level||0);
-  return '<div class="pc-ability-meta-row"><span>BASE <b>'+fmtAbility(record.baseOvrRaw)+'</b></span><span class="pc-form-badge '+(f.level>0?'hot':f.level<0?'cold':'normal')+'">'+esc(status.icon)+' FORM '+abilityFormValue(f)+' · '+esc(status.label)+'</span></div>';
+  return '<div class="pc-ability-meta-row"><span>BASE <b>'+fmtAbility(record.baseOvrRaw)+'</b></span><span class="pc-form-badge '+(f.level>0?'hot':f.level<0?'cold':'normal')+'">'+esc(status.icon)+' FORM '+abilityFormValue(f)+' · '+esc(status.label)+abilityFormDateLabel(record)+'</span></div>';
 }
 function renderAbilityTopRisers(risers,date){
   const root=$('#abilityTopRisers'),note=$('#abilityTopRiserNote');if(!root)return;
@@ -3456,7 +3457,7 @@ function renderAbility(){
       : (cmp.latest?(cmp.previous?'최근 '+cmp.latest+' / 비교 '+cmp.previous:'최근 '+cmp.latest+' / 비교일 없음'):'기록 없음');
     const table=rows.length?'<div class="tablewrap ability-table-wrap"><table class="ability-table"><thead><tr>'+abilitySortHeader('player','선수')+'<th>팀</th>'+ABILITY_SORT_FIELDS.slice(1).map(([key,label])=>abilitySortHeader(key,label)).join('')+'<th title="명단 출석 또는 검증된 활동 기록이 있는 라운드. 공식 참석 수와 구분합니다.">참여R</th><th>누적 결석R</th><th>기준R</th><th>골</th><th>도움</th><th>파울(페어플레이)</th><th>선방</th><th>MOM</th><th>승점</th><th>평가</th><th>시스템</th></tr></thead><tbody>'+rows.map(r=>{
       const p=prevMap[r.player]||null, abs=r.absence||{rounds:0,penalty:{}};
-      return '<tr><td>'+playerCardLink(r.player,playerFaceChip(r.player,false,r.info?.year||abilityYear),Object.assign({},r.info,{asOf:r.cutoffDate,allCompetitions:true}))+'</td><td>'+(r.team?teamChip(r.team):'<span class="muted">—</span>')+'</td><td><b>'+abilityScoreWithDelta(r.currentOvr,p&&p.currentOvr)+'</b><small class="ability-form-inline '+(r.form.level>0?'hot':r.form.level<0?'cold':'normal')+'">'+esc(r.form.status.icon)+' '+abilityFormValue(r.form)+'</small></td><td><span class="ability-base-number">'+fmtAbility(r.baseOvrRaw)+'</span><small class="ability-progress-inline">→ '+r.nextBaseOvr+' · '+Math.round(r.ovrProgress)+'%</small>'+longFormBadge(r)+'</td><td>'+abilityScoreWithDelta(r.pac,p&&p.pac)+'</td><td>'+abilityScoreWithDelta(r.sho,p&&p.sho)+'</td><td>'+abilityScoreWithDelta(r.pas,p&&p.pas)+'</td><td>'+abilityScoreWithDelta(r.dri,p&&p.dri)+'</td><td>'+abilityScoreWithDelta(r.def,p&&p.def)+'</td><td>'+abilityScoreWithDelta(r.phy,p&&p.phy)+'</td>'+ 
+      return '<tr><td>'+playerCardLink(r.player,playerFaceChip(r.player,false,r.info?.year||abilityYear),Object.assign({},r.info,{asOf:r.cutoffDate,allCompetitions:true}))+'</td><td>'+(r.team?teamChip(r.team):'<span class="muted">—</span>')+'</td><td><b>'+abilityScoreWithDelta(r.currentOvr,p&&p.currentOvr)+'</b><small class="ability-form-inline '+(r.form.level>0?'hot':r.form.level<0?'cold':'normal')+'">'+esc(r.form.status.icon)+' '+abilityFormValue(r.form)+abilityFormDateLabel(r)+'</small></td><td><span class="ability-base-number">'+fmtAbility(r.baseOvrRaw)+'</span><small class="ability-progress-inline">→ '+r.nextBaseOvr+' · '+Math.round(r.ovrProgress)+'%</small>'+longFormBadge(r)+'</td><td>'+abilityScoreWithDelta(r.pac,p&&p.pac)+'</td><td>'+abilityScoreWithDelta(r.sho,p&&p.sho)+'</td><td>'+abilityScoreWithDelta(r.pas,p&&p.pas)+'</td><td>'+abilityScoreWithDelta(r.dri,p&&p.dri)+'</td><td>'+abilityScoreWithDelta(r.def,p&&p.def)+'</td><td>'+abilityScoreWithDelta(r.phy,p&&p.phy)+'</td>'+ 
         '<td>'+r.summary.att+'</td><td>'+num(abs.rounds)+'</td><td><b>'+num(r.summary.att+num(abs.rounds))+' / '+num(r.summary.progress)+'R</b></td><td>'+r.summary.g+'</td><td>'+r.summary.a+'</td><td>'+r.summary.f+'</td><td>'+r.summary.sv+'</td><td>'+r.summary.mom+'</td><td>'+r.summary.pts+'</td><td><span class="ability-status '+(r.measured?'':'unassessed')+'">'+(r.measured?(r.partialMeasurement?'SB 일부 · ':'SB ')+esc(r.sbDate):'68P · PROVISIONAL')+'</span></td>'+ 
         '<td><span class="ability-mode compare">BASE+FORM</span></td></tr>';
     }).join('')+'</tbody></table></div>':'<div class="empty">'+label+' 선수 데이터가 없습니다.</div>';
@@ -7267,7 +7268,7 @@ function renderActiveView(v,options={}){
   mobilePageSwipe?.rendered(next);
 }
 // Analysis assets are requested only by an administrator opening this menu.
-const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=a6fc73717da40a45',css:'assets/ggfc-ability-audit.css?v=7d12106e52d3279e',worker:'assets/ggfc-ability-audit-worker.js?v=ce3169343aa71988'};
+const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=a6fc73717da40a45',css:'assets/ggfc-ability-audit.css?v=7d12106e52d3279e',worker:'assets/ggfc-ability-audit-worker.js?v=99ac00b7cbced330'};
 let abilityAuditLoader=null;
 function renderAbilityAudit(){
  const root=document.getElementById('abilityAuditRoot');
@@ -7396,6 +7397,7 @@ function renderAll(){
 $("#abilityHalfSections").addEventListener("click",handleAbilitySortClick);
 $("#abilityHalfSections").addEventListener("change",handleAbilitySortChange);
 document.addEventListener("click",e=>{
+  if(e.target.closest('#playerCardClose')){closePlayerCard();return;}
   const player=e.target.closest(".player-card-link");
   if(player){
     e.preventDefault();
@@ -8720,6 +8722,13 @@ function abilityPerformanceForm(player,rounds,cfg){
  const level=limit?Math.max(-5,Math.min(5,Math.round(modifier/limit*5))):0;
  return {...out,ready:true,reason:'최근 실제 출전 '+win+'경기 / 직전 최대 '+p.baselineGames+'경기 비교',modifier,level,raw:level,performance:change,growthMultiplier:Math.max(.9,Math.min(1.1,1+modifier*.025)),status:abilityFormStatus(level)};
 }
+function abilityFormAtLastAppearance(player,cutoff,roundForms,cfg){
+ const start=abilityCareerStartDate(),games=slumpAppearanceData().byPlayer.get(normalizePlayerMatchKey(player))||[];
+ const asOf=games.findLast(g=>g.date<=cutoff&&g.date>=start)?.date||'';
+ const date=asOf||[...roundForms.keys()].at(-1)||'';
+ const evaluation=roundForms.get(date)||abilityPerformanceForm(player,date?[{date}]:[],cfg);
+ return {...evaluation,asOf};
+}
 function abilityApplyAttendance(career,R,cfg,ledger,fm){
  const year=R.date.slice(0,4),used=ledger[year]||(ledger[year]={}),applied={};
  for(const k of ['pac','sho','pas','dri','def','phy']){
@@ -8768,6 +8777,10 @@ function abilityPolicySoccerbeeHtml(c){
  '<details><summary>SoccerBee 원본 기준표</summary>'+table(['지표',...sb.scorePoints.map(x=>x+'점')],Object.entries(sb.criteria).map(([k,v])=>[abilityMetricLabel(k),...v]))+'</details>';
 }
 
+function abilityFormDateLabel(record){
+ const date=record.form?.asOf;
+ return date&&date<record.cutoffDate?' · '+date+' 기준':'';
+}
 function abilityFormValue(f){return !f?.ready?'평가 보류':(f.modifier>0?'+':'')+Number(num(f.modifier).toFixed(2))+' OVR';}
 
 /* Local presentation preview. Authentication and published menu settings stay intact. */

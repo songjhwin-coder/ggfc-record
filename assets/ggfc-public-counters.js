@@ -76,7 +76,7 @@ window.GGFCPublicCounters=(()=>{
   return null;
  }
  function sameValues(row,values,defaultFields=[]){const defaults=new Set(defaultFields||[]);return !!row&&Object.entries(values).every(([k,v])=>defaults.has(k)&&v===0?own(row.values,k):row.values[k]===v);}
- async function publish(key,m,team,player,values,bases,observed,legacyStamp,defaultFields=[]){
+ async function publish(key,m,team,player,values,bases,observed,legacyStamp,defaultFields=[],saveSource){
   const defaults=new Set((defaultFields||[]).filter(k=>fields.includes(k)&&values[k]===0));
   const c=context();
   if(c.ready&&!loaded){
@@ -116,6 +116,7 @@ window.GGFCPublicCounters=(()=>{
       values:Object.fromEntries(Object.entries(mergedValues).map(([k,v])=>[k,String(v)])),
       baseValues:Object.fromEntries(Object.keys(mergedValues).map(k=>[k,mergedBases[k]==null?'missing':String(mergedBases[k])])),
       ...(Object.keys(zeroDefaults).length?{zeroDefaults}:{}),
+      ...(['matchDetail','adminBatch','abilityAudit'].includes(saveSource)?{saveSource}:{}),
       revision:(Number(value?.revision)||0)+1,savedAt:firebase.database.ServerValue.TIMESTAMP
      };
     },undefined,false);

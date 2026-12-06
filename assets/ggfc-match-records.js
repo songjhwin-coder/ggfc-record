@@ -106,7 +106,7 @@ window.GGFCMatchRecords=(()=>{
   if(!window.GGFCPublicCounters){statuses.set(key,'기기 저장 · 공유 연결 준비 중');return false;}
   saving.add(key);statuses.set(key,'기기 저장 · 공유 중…');updateRowState(key);
   try{
-   const result=Object.keys(values).length?await GGFCPublicCounters.publish(key,c.m,c.team,c.row.player,values,local.baseValues,local.seenValues,local.shareStamp,defaults):{ok:true,preserved:true};
+   const result=Object.keys(values).length?await GGFCPublicCounters.publish(key,c.m,c.team,c.row.player,values,local.baseValues,local.seenValues,local.shareStamp,defaults,local.saveSource):{ok:true,preserved:true};
    if(result.ok){
     const next=new Map(localRows);next.delete(key);
     statuses.set(key,writeLocal(next)?result.preserved?'기존 확정 기록 유지':'공유 반영 완료':'공유 완료 · 기기 대기 기록 정리 필요');
@@ -115,8 +115,8 @@ window.GGFCMatchRecords=(()=>{
    return result.ok;
   }finally{saving.delete(key);requestRecordRefresh(key);updateRowState(key);if(!batch.running&&document.getElementById('v-data')?.classList.contains('on'))renderBatchControls();}
  }
- async function saveRow(key,{confirmMissing=true}={}){
-  if(!confirmMissing&&!signedIn())return false;
+ async function saveRow(key,{confirmMissing=true,saveSource=confirmMissing?'matchDetail':'abilityAudit'}={}){
+  if((!confirmMissing||saveSource==='adminBatch')&&!signedIn())return false;
   const local=localRows.get(key),draft=drafts.get(key),c=context(key);
   if(!c||saving.has(key)||!draft&&!local&&(!confirmMissing||!hasMissing(c.row)))return false;
   if(!eligible(c.m,c.row)){toast('출전 명단을 확인해 주세요.');return false;}
@@ -133,7 +133,7 @@ window.GGFCMatchRecords=(()=>{
    for(const field of Object.keys(fields))if(allowed(c.row,field)&&metric(c.row.recordValues[field])===null&&!own(values,field)){values[field]=0;baseValues[field]=null;seenValues[field]=null;defaultFields.add(field);}
   }
   if(!Object.keys(values).length)return false;
-  const record={fixtureKey:verifiedFixtureKey(c.m),team:c.team,player:c.row.player,values,baseValues,seenValues,defaultFields:[...defaultFields],shareStamp:local?.shareStamp??null};
+  const record={fixtureKey:verifiedFixtureKey(c.m),team:c.team,player:c.row.player,values,baseValues,seenValues,defaultFields:[...defaultFields],saveSource:!draft&&local?local.saveSource:saveSource,shareStamp:local?.shareStamp??null};
   const next=new Map(localRows);next.set(key,record);
   if(!writeLocal(next)){statuses.set(key,'기기 저장 실패 · 입력은 유지됩니다');updateRowState(key);toast('기기 저장 공간을 확인하세요. 입력한 카운트는 현재 화면에 유지됩니다.');return false;}
   drafts.delete(key);conflicts.delete(key);statuses.set(key,'기기 저장 · 공유 대기');
@@ -184,7 +184,7 @@ window.GGFCMatchRecords=(()=>{
     if(GGFC.publicCounterContext().revision!==revision){reason='원본 DB가 변경되어 중단했습니다. 경기일을 다시 확인하세요.';break;}
     const c=context(item.key);
     if(!c||normDate(c.m.date)!==plan.date||!eligible(c.m,c.row)||!hasMissing(c.row)||drafts.has(item.key)||localRows.has(item.key)||saving.has(item.key)||conflicts.has(item.key)){skipped++;batch.done++;renderBatchControls();continue;}
-    const ok=await saveRow(item.key);batch.done++;
+    const ok=await saveRow(item.key,{saveSource:'adminBatch'});batch.done++;
     if(ok)saved++;
     else{failed++;reason=statusFor(item.key)||'공유 응답을 확인하지 못했습니다.';break;}
     batch.summary='공유 완료 '+saved+'명·경기 · '+batch.done+' / '+batch.total+'건 처리';renderBatchControls();

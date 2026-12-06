@@ -1,4 +1,4 @@
-/* Generated from current core + SLUMP; source SHA256 89168371855a3d6ca7677ca4a155d286bbaa3a5aa279b5f450f6e7073c2395a9 */
+/* Generated from current core + SLUMP; source SHA256 976f84785ba3739cca2a4f3f48cbc75cdd55fd889a7e1f10c813129721f55571 */
 const GGFCSlump=(()=>{
  const defaults={enabled:true,startDate:'2026-10-20',recentGames:10,baselineGames:20,minimumBaselineGames:10,formTrigger:-2,performanceTrigger:75,persistenceRounds:4,interval:4,recoveryPerformance:85,recoveryRounds:3,slumpDrop:.20,severeDrop:.35,criticalDrop:.50,seasonCap:1.5,storyEnabled:false};
  Object.assign(defaults,{recoveryStartDate:'2026-10-27',recoveryPercent:25,severePerformance:70,criticalPerformance:60});
@@ -1661,17 +1661,18 @@ function playerAbilityRecordAtDate(player,year,half,cutoffDate,includeCarry=true
     GGFCSlump.apply(career,playerOvrProfile(player,R.date.slice(0,4),cfg).weights||{},slumpState,slumpByDate.get(R.date),cfg.slump,cfg.scoreMin,player);
     auditCapture('이전 SLUMP 영구 감점',career,{checkpoint:slumpByDate.get(R.date)});
     abilityApplySustained(career,R,roundForm,cfg,sustainedState,playerOvrProfile(player,R.date.slice(0,4),cfg).weights);
-    keys.forEach(k=>careerGrowth[k]+=career[k]-beforeLong[k]);auditCapture('지속 부진 BASE 보정',career,{form:roundForm,streak:sustainedState.streak,events:sustainedState.events.filter(e=>e.date===R.date)});auditFinish(career,slumpState,cfg,slumpByDate.get(R.date),roundForm);
+    keys.forEach(k=>careerGrowth[k]+=career[k]-beforeLong[k]);auditCapture('지속 부진 BASE 보정',career,{form:roundForm,streak:sustainedState.streak,events:sustainedState.events.filter(e=>e.date===R.date)});auditFinish(career,slumpState,cfg,slumpByDate.get(R.date),abilityFormAtLastAppearance(player,R.date,roundForms,cfg));
   });
 
   // Keep growth/retest calculations on the unpenalized core; project SLUMP only for output.
   const coreSkills={...career},slumpProjected=GGFCSlump.project(coreSkills,slumpState,cfg.scoreMin);
   keys.forEach(k=>{careerGrowth[k]+=slumpProjected[k]-career[k];career[k]=slumpProjected[k];});
-  /* V3.24: BASE는 Career 원점수, FORM은 최근 5R 상태, CURRENT는 BASE OVR에만 FORM 보정을 적용한다. */
+  // Only the displayed FORM and its CURRENT adjustment use the last appearance.
+  // Daily growth, sustained decline and SLUMP still use the original round evaluations.
   const vals=Object.assign({},career), displayVals={}; keys.forEach(k=>displayVals[k]=Math.floor(num(vals[k])));
   const weightSum=keys.reduce((t,k)=>t+Math.max(0,num(ow[k])),0);
   const baseOvrRaw=weightSum>0?keys.reduce((t,k)=>t+num(vals[k])*Math.max(0,num(ow[k])),0)/weightSum:keys.reduce((t,k)=>t+num(vals[k]),0)/6;
-  const baseOvr=Math.floor(baseOvrRaw), form=abilityPerformanceForm(player,allRounds,cfg), currentOvrRaw=Math.max(num(cfg.scoreMin),Math.min(num(cfg.scoreMax),baseOvrRaw+form.modifier)), currentOvr=Math.round(currentOvrRaw), ovr=baseOvr;
+  const baseOvr=Math.floor(baseOvrRaw), form=abilityFormAtLastAppearance(player,effectiveCutoff,roundForms,cfg), currentOvrRaw=Math.max(num(cfg.scoreMin),Math.min(num(cfg.scoreMax),baseOvrRaw+form.modifier)), currentOvr=Math.round(currentOvrRaw), ovr=baseOvr;
   const baseFloor=Math.floor(baseOvrRaw), ovrProgress=baseFloor>=num(cfg.scoreMax)?100:Math.max(0,Math.min(100,(baseOvrRaw-baseFloor)*100)), nextBaseOvr=Math.min(num(cfg.scoreMax),baseFloor+1);
   const rounds=playerAbilityRoundRows(player,info).filter(r=>r.date<=effectiveCutoff), periodBasis=rounds.length, summary=abilitySeasonStats(rounds,periodBasis), team=playerSquadDisplayTeam(player,{asOf:effectiveCutoff,comp:'정규리그'});
   /* 화면의 누적 결석R은 선택 반기/기준일까지의 Round 안에서 계산한다. Career 결석감점은 Career 시작일부터 누적된 전체 결석을 그대로 사용한다. */
@@ -1771,6 +1772,13 @@ function abilityPerformanceForm(player,rounds,cfg){
  const level=limit?Math.max(-5,Math.min(5,Math.round(modifier/limit*5))):0;
  return {...out,ready:true,reason:'최근 실제 출전 '+win+'경기 / 직전 최대 '+p.baselineGames+'경기 비교',modifier,level,raw:level,performance:change,growthMultiplier:Math.max(.9,Math.min(1.1,1+modifier*.025)),status:abilityFormStatus(level)};
 }
+function abilityFormAtLastAppearance(player,cutoff,roundForms,cfg){
+ const start=abilityCareerStartDate(),games=slumpAppearanceData().byPlayer.get(normalizePlayerMatchKey(player))||[];
+ const asOf=games.findLast(g=>g.date<=cutoff&&g.date>=start)?.date||'';
+ const date=asOf||[...roundForms.keys()].at(-1)||'';
+ const evaluation=roundForms.get(date)||abilityPerformanceForm(player,date?[{date}]:[],cfg);
+ return {...evaluation,asOf};
+}
 function abilityApplyAttendance(career,R,cfg,ledger,fm){
  const year=R.date.slice(0,4),used=ledger[year]||(ledger[year]={}),applied={};
  for(const k of ['pac','sho','pas','dri','def','phy']){
@@ -1864,7 +1872,7 @@ function auditFinish(core,state,cfg,checkpoint=null,form=null){
  delete a.cursor;auditEvents.push(a);auditCurrent=null;
 }
 function auditFormDiagnostics(player,result,cfg){
- const f=result.form,p=cfg.growthPolicy,win=Math.max(1,Math.floor(num(cfg.form.window)||5)),maxBase=Math.max(0,num(p.baselineGames)),minBase=num(p.minimumBaseline),coverage=num(p.coverage),end=result.careerRounds.at(-1)?.date||'';
+ const f=result.form,p=cfg.growthPolicy,win=Math.max(1,Math.floor(num(cfg.form.window)||5)),maxBase=Math.max(0,num(p.baselineGames)),minBase=num(p.minimumBaseline),coverage=num(p.coverage),end=f.asOf||result.careerRounds.at(-1)?.date||'';
  const finite=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0,source=slumpAppearanceData(),key=normalizePlayerMatchKey(player),position=f.position||'AL';
  const seen=new Set(),games=((position==='GR'?source.gkByPlayer:source.byPlayer).get(key)||[]).filter(g=>g.date>=abilityCareerStartDate()&&g.date<=end&&!seen.has(g.id)&&seen.add(g.id));
  const recent=games.slice(-win),baseline=games.slice(Math.max(0,games.length-win-maxBase),Math.max(0,games.length-win));
