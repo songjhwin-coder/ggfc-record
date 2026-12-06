@@ -71,7 +71,7 @@ function auditFinish(core,state,cfg,checkpoint=null,form=null){
 function auditFormDiagnostics(player,result,cfg){
  const f=result.form,p=cfg.growthPolicy,win=Math.max(1,Math.floor(num(cfg.form.window)||5)),maxBase=Math.max(0,num(p.baselineGames)),minBase=num(p.minimumBaseline),coverage=num(p.coverage),end=f.asOf||result.careerRounds.at(-1)?.date||'';
  const finite=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0,source=slumpAppearanceData(),key=normalizePlayerMatchKey(player),position=f.position||'AL';
- const seen=new Set(),games=((position==='GR'?source.gkByPlayer:source.byPlayer).get(key)||[]).filter(g=>g.date>=abilityCareerStartDate()&&g.date<=end&&!seen.has(g.id)&&seen.add(g.id));
+ const seen=new Set(),games=((position==='GR'?source.formGkByPlayer:source.formByPlayer).get(key)||[]).filter(g=>g.date>=abilityCareerStartDate()&&g.date<=end&&!seen.has(g.id)&&seen.add(g.id));
  const recent=games.slice(-win),baseline=games.slice(Math.max(0,games.length-win-maxBase),Math.max(0,games.length-win));
  const definitions=position==='GR'?[['def','골키퍼 수비',['ga','saves','minutes']]]:[['sho','슈팅',['g','sot']],['pas','패스',['a','keyPass']],['def','수비',['defSuccess']]];
  const role=position==='GR'?{def:1}:(GGFCSlump.weights[position]||GGFCSlump.weights.AL),needed=(n,min=0)=>Math.max(min,Math.ceil(n*coverage-1e-10));
@@ -97,7 +97,7 @@ function auditFormDiagnostics(player,result,cfg){
  const inspected=new Set([...recent,...baseline].map(g=>g.id)),keeper=position==='GR'?goalkeeperRecordData([...matches].filter(([id])=>inspected.has(id)).map(([,m])=>m)):{rows:[]},keeperWarnings=new Map(keeper.rows.filter(r=>r.warning).map(r=>[JSON.stringify([String(r.id),teamRecordTeamKey(r.team),normalizePlayerMatchKey(r.player)]),r]));
  const describe=(g,i,period)=>{
   const m=matches.get(g.id),id=m?.id||'',appearance=JSON.stringify([String(id),teamRecordTeamKey(g.team),key]),extra=extras.get(appearance),warning=keeperWarnings.get(appearance),origins={},inputValues={};
-  for(const metric of ['sot','keyPass','defSuccess','saves']){origins[metric]=extra?.counterFields?.includes(metric)?'공유':extra?.appFields?.includes(metric)?'앱':finite(g[metric])?'DB':'미기록';if(finite(extra?.[metric]))inputValues[metric]=extra[metric];}
+  for(const metric of ['sot','keyPass','defSuccess','saves']){origins[metric]=g.formDefaultFields?.includes(metric)?'기본 0회':extra?.counterFields?.includes(metric)?'공유':extra?.appFields?.includes(metric)?'앱':finite(g[metric])?'DB':'미기록';if(finite(extra?.[metric]))inputValues[metric]=extra[metric];}
   if(!finite(inputValues.saves)&&saveInputs.has(appearance)){inputValues.saves=saveInputs.get(appearance);origins.saves='DB';}
   if(warning)for(const metric of ['ga','minutes'])inputValues[metric]=warning[metric];
   const notes=[];if(position!=='GR'&&g.g===null)notes.push('득점자 합계와 팀 점수 확인');if(position!=='GR'&&g.a===null)notes.push('도움 0회 여부 확인');if(warning)notes.push(warning.warning);if(period==='unlinked')notes.push('키퍼실점·수행시간이 FORM 경기로 연결되지 않음');

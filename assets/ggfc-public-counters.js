@@ -76,7 +76,7 @@ window.GGFCPublicCounters=(()=>{
   return null;
  }
  function sameValues(row,values,defaultFields=[]){const defaults=new Set(defaultFields||[]);return !!row&&Object.entries(values).every(([k,v])=>defaults.has(k)&&v===0?own(row.values,k):row.values[k]===v);}
- async function publish(key,m,team,player,values,bases,observed,legacyStamp,defaultFields=[],saveSource){
+ async function publish(key,m,team,player,values,bases,observed,legacyStamp,defaultFields=[],saveSource,memberParticipation){
   const defaults=new Set((defaultFields||[]).filter(k=>fields.includes(k)&&values[k]===0));
   const c=context();
   if(c.ready&&!loaded){
@@ -109,7 +109,8 @@ window.GGFCPublicCounters=(()=>{
      }
      if(Object.keys(conflicts).length)return;
      const sameDefaults=Object.keys(zeroDefaults).sort().join('|')===Object.keys(latest?.zeroDefaults||{}).sort().join('|');
-     if(sameValues(latest,targets)&&sameDefaults){alreadySaved=true;return;}
+     const participation=memberParticipation||latest?.memberParticipation;
+     if(sameValues(latest,targets)&&sameDefaults&&participation===latest?.memberParticipation){alreadySaved=true;return;}
      const mergedValues={...latest?.values,...targets},mergedBases={...latest?.baseValues};
      for(const field of Object.keys(targets))if(!defaults.has(field)||!own(latest?.values||{},field))mergedBases[field]=bases[field]??mergedBases[field]??null;
      return {...row,
@@ -117,6 +118,7 @@ window.GGFCPublicCounters=(()=>{
       baseValues:Object.fromEntries(Object.keys(mergedValues).map(k=>[k,mergedBases[k]==null?'missing':String(mergedBases[k])])),
       ...(Object.keys(zeroDefaults).length?{zeroDefaults}:{}),
       ...(['matchDetail','adminBatch','abilityAudit'].includes(saveSource)?{saveSource}:{}),
+      ...(['entered','zeroConfirmed'].includes(participation)?{memberParticipation:participation}:{}),
       revision:(Number(value?.revision)||0)+1,savedAt:firebase.database.ServerValue.TIMESTAMP
      };
     },undefined,false);

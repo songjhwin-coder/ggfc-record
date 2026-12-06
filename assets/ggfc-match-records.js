@@ -1,7 +1,7 @@
 /* Match counts and corrections use the durable outbox and shared counter channel. */
 window.GGFCMatchRecords=(()=>{
  const fields={sot:'유효슛',keyPass:'키패스',defSuccess:'수비성공',saves:'선방'};
- const drafts=new Map(),saving=new Set(),statuses=new Map(),conflicts=new Map(),localRows=new Map(),localKey=KEY+'-viewer-match-counters-v1';
+ const drafts=new Map(),saving=new Set(),statuses=new Map(),conflicts=new Map(),localRows=new Map(),zeroConfirmations=new Map(),localKey=KEY+'-viewer-match-counters-v1';
  let pressedPointer=null,refreshPending=false;
  const batch={date:'',running:false,stop:false,preview:null,summary:'',done:0,total:0,result:null};
  const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k),signedIn=()=>admin&&GGFC.authorized;
@@ -9,6 +9,8 @@ window.GGFCMatchRecords=(()=>{
  const metric=v=>teamRecordValuePresent(v)?Number(v):null;
  const base=(r,k)=>metric(r.sharedRecordValues?.[k]);
  const allowed=(r,k)=>k!=='saves'||r.saveAllowed===true;
+ const defaultValue=k=>DB.settings?.matchCounterDefaults?.[k]===0?DB.settings.matchCounterDefaults[k]:GGFC.matchCounterDefaults[k];
+ const allowedFields=r=>Object.keys(fields).filter(k=>allowed(r,k));
  const defaulted=(local,k)=>local?.defaultFields?.includes(k)&&local.values[k]===0;
  const pendingValue=(local,r,k)=>defaulted(local,k)&&metric(r.recordValues[k])!==null?r.recordValues[k]:local.values[k];
  const hasMissing=r=>Object.keys(fields).some(k=>allowed(r,k)&&metric(r.recordValues[k])===null);
@@ -32,12 +34,25 @@ window.GGFCMatchRecords=(()=>{
   return statuses.get(key)||(drafts.has(key)?'미저장':localRows.has(key)?'기기 저장 · 공유 대기':'');
  }
  function saveLabel(key){return saving.has(key)?'저장 중…':conflicts.has(key)?'내 값 저장':'공유 저장';}
- function displayedValue(m,team,r,k,empty=0){const key=appTeamRecordKey(m,team,r.player),d=drafts.get(key),local=localRows.get(key);return d&&own(d.values,k)?d.values[k]:local&&own(local.values,k)?pendingValue(local,r,k):r.recordValues[k]??empty;}
- function sourceText(key,r,k){const local=localRows.get(key);return own(drafts.get(key)?.values||{},k)?'미저장':local&&own(local.values,k)&&!(defaulted(local,k)&&metric(r.recordValues[k])!==null)?'공유 대기':(r.counterFields||[]).includes(k)?'공유 기록 · 확정':(r.appFields||[]).includes(k)?'앱 기록 · 확정':metric(r.recordValues[k])!==null?'DB · 확정':'미확정';}
- function rowActionsHtml(m,team,r,confirmMissing=true){if(!eligible(m,r))return '';const key=appTeamRecordKey(m,team,r.player),dirty=drafts.has(key),busy=saving.has(key),pending=localRows.has(key);
-  const zeros=confirmMissing?zerosToConfirm(key,r):[];
-  return '<div class="match-record-row-actions"><button type="button" data-match-record-save'+(busy||!dirty&&!pending&&(!confirmMissing||!hasMissing(r))?' disabled':'')+'>'+saveLabel(key)+'</button><button type="button" data-match-record-cancel'+(!dirty?' hidden':'')+(busy?' disabled':'')+'>취소</button><button type="button" data-match-record-clear-local'+(!pending?' hidden':'')+(busy?' disabled':'')+'>기기 초기화</button></div><small class="match-zero-hint" data-match-zero-hint'+(zeros.length?'':' hidden')+'>미확정 '+zeros.length+'항목도 0회로 함께 확정</small><span class="match-record-status" role="status">'+esc(statusFor(key))+'</span>';}
- function cellHtml(m,team,r,k,editable=true,empty=0){const value=r.recordValues[k],shared=(r.counterFields||[]).includes(k),app=(r.appFields||[]).includes(k);
+ function displayedValue(m,team,r,k,empty=defaultValue(k)){const key=appTeamRecordKey(m,team,r.player),d=drafts.get(key),local=localRows.get(key);return d&&own(d.values,k)?d.values[k]:local&&own(local.values,k)?pendingValue(local,r,k):r.recordValues[k]??empty;}
+ function sourceText(key,r,k){const local=localRows.get(key);return own(drafts.get(key)?.values||{},k)?'미저장':local&&own(local.values,k)&&!(defaulted(local,k)&&metric(r.recordValues[k])!==null)?'공유 대기':(r.counterFields||[]).includes(k)?'공유 기록 · 확정':(r.appFields||[]).includes(k)?'앱 기록 · 확정':metric(r.recordValues[k])!==null?'DB · 확정':'기본 '+defaultValue(k)+'회 · 미확정';}
+ function allZero(m,team,r){return allowedFields(r).every(k=>metric(displayedValue(m,team,r,k))===0);}
+ function actionState(m,team,r,member){
+  const key=appTeamRecordKey(m,team,r.player),dirty=drafts.has(key),pending=localRows.has(key),busy=saving.has(key);
+  const zero=member&&allZero(m,team,r),staged=zero&&zeroConfirmations.has(key);
+  const checked=member?window.GGFCPublicCounters?.latest(key)?.memberParticipation:'';
+  const confirm=zero&&!pending&&(checked!=='zeroConfirmed'||dirty);
+  const zeros=member&&!zero?zerosToConfirm(key,r):[];
+  const hint=staged?'0회 확인됨 · 공유 저장을 눌러 주세요.':pending?'':zero&&checked==='zeroConfirmed'&&!dirty?'0회 확정 · 공유 완료':confirm?'모든 항목이 실제 0회이면 확정하세요.':zeros.length?'미확정 '+zeros.length+'항목은 0회로 함께 저장됩니다.':'';
+  return {busy,pending,dirty:dirty||staged,confirm,staged,hint,save:!busy&&(pending||(member?(zero?staged:dirty):dirty))};
+ }
+ function rowActionsHtml(m,team,r,member=true){
+  if(!eligible(m,r))return '';
+  const key=appTeamRecordKey(m,team,r.player),s=actionState(m,team,r,member);
+  return '<div class="match-record-row-actions">'+(member?'<button type="button" data-match-record-confirm-zero aria-pressed="'+s.staged+'"'+(s.confirm?'':' hidden')+(s.busy||s.staged?' disabled':'')+'>확정</button>':'')+
+   '<button type="button" data-match-record-save'+(s.save?'':' disabled')+'>'+saveLabel(key)+'</button><button type="button" data-match-record-cancel'+(s.dirty?'':' hidden')+(s.busy?' disabled':'')+'>취소</button><button type="button" data-match-record-clear-local'+(s.pending?'':' hidden')+(s.busy?' disabled':'')+'>기기 초기화</button></div><small class="match-zero-hint" data-match-zero-hint'+(s.hint?'':' hidden')+'>'+esc(s.hint)+'</small><span class="match-record-status" role="status">'+esc(statusFor(key))+'</span>';
+ }
+ function cellHtml(m,team,r,k,editable=true,empty=defaultValue(k)){const value=r.recordValues[k],shared=(r.counterFields||[]).includes(k),app=(r.appFields||[]).includes(k);
   if(editable&&eligible(m,r)&&allowed(r,k)){const key=appTeamRecordKey(m,team,r.player),disabled=saving.has(key),local=localRows.get(key);
    const source=sourceText(key,r,k);
    const sharedValue=window.GGFCPublicCounters?.latest(key)?.values[k]??'';
@@ -53,7 +68,7 @@ window.GGFCMatchRecords=(()=>{
   return '<section class="match-player-editor" tabindex="-1" aria-labelledby="matchPlayerEditorTitle"'+(editable?matchRecordRowAttrs(m,team,r):'')+'>'+
    '<header><button type="button" class="match-detail-back" data-match-player-list>← 선수 목록</button>'+
    '<div><p class="match-player-editor-team">'+esc(teamDisplayName(team))+'</p><h3 id="matchPlayerEditorTitle">'+esc(r.player)+(editable?' 기록 수정':' 기록')+'</h3></div></header>'+
-   '<p class="match-zero-guide">'+(editable?'미기록은 0부터 시작합니다. 이 선수의 모든 항목을 확인한 뒤 공유 저장하세요. 미확정 항목도 0회로 함께 확정됩니다.':'기록 입력 조건을 충족하지 않아 기존 기록만 볼 수 있습니다.')+'</p><dl>'+metrics+'</dl>'+rowActionsHtml(m,team,r)+'</section>';
+   '<p class="match-zero-guide">'+(editable?'미기록은 기본 0회입니다. 실제로 모두 0회라면 확정을 누른 뒤 공유 저장하세요.':'기록 입력 조건을 충족하지 않아 기존 기록만 볼 수 있습니다.')+'</p><dl>'+metrics+'</dl>'+rowActionsHtml(m,team,r)+'</section>';
  }
  function auditEditorHtml(key){
   if(!signedIn())return '';
@@ -68,7 +83,28 @@ window.GGFCMatchRecords=(()=>{
    '<h4>'+esc(title)+'</h4><dl>'+metrics+'</dl>'+rowActionsHtml(m,team,row,false)+'</section>';
  }
  function permissionMarkerHtml(){return '<span hidden data-match-record-admin="'+String(signedIn())+'"></span>';}
- function updateRowState(key,c=context(key)){const el=[...document.querySelectorAll('[data-match-record-row]')].find(e=>e.dataset.matchRecordRow===key);if(!el||!c)return;const busy=saving.has(key),dirty=drafts.has(key),save=el.querySelector('[data-match-record-save]'),cancel=el.querySelector('[data-match-record-cancel]');if(save){save.disabled=busy||!dirty&&!localRows.has(key)&&(el.hasAttribute('data-match-record-audit')||!hasMissing(c.row));save.textContent=saveLabel(key);}if(cancel){cancel.hidden=!dirty;cancel.disabled=busy;}const status=el.querySelector('.match-record-status');if(status)status.textContent=statusFor(key);const hint=el.querySelector('[data-match-zero-hint]'),zeros=zerosToConfirm(key,c.row);if(hint){hint.hidden=el.hasAttribute('data-match-record-audit')||!zeros.length;hint.textContent='미확정 '+zeros.length+'항목도 0회로 함께 확정';}el.querySelectorAll('.match-count-cell').forEach(cell=>{const field=cell.dataset.matchCount;cell.querySelectorAll('button,input').forEach(e=>e.disabled=busy);const note=cell.nextElementSibling;if(note?.classList.contains('match-record-source'))note.textContent=sourceText(key,c.row,field);const local=localRows.get(key);if(defaulted(local,field)&&metric(c.row.recordValues[field])!==null&&!own(drafts.get(key)?.values||{},field))cell.querySelector('input').value=c.row.recordValues[field];});}
+ function updateRowState(key,c=context(key)){
+  const el=[...document.querySelectorAll('[data-match-record-row]')].find(e=>e.dataset.matchRecordRow===key);if(!el||!c)return;
+  const s=actionState(c.m,c.team,c.row,!el.hasAttribute('data-match-record-audit'));
+  const save=el.querySelector('[data-match-record-save]'),cancel=el.querySelector('[data-match-record-cancel]'),confirm=el.querySelector('[data-match-record-confirm-zero]');
+  if(save){save.disabled=!s.save;save.textContent=saveLabel(key);}
+  if(cancel){cancel.hidden=!s.dirty;cancel.disabled=s.busy;}
+  if(confirm){confirm.hidden=!s.confirm;confirm.disabled=s.busy||s.staged;confirm.setAttribute('aria-pressed',String(s.staged));}
+  const status=el.querySelector('.match-record-status');if(status)status.textContent=statusFor(key);
+  const hint=el.querySelector('[data-match-zero-hint]');if(hint){hint.hidden=!s.hint;hint.textContent=s.hint;}
+  el.querySelectorAll('.match-count-cell').forEach(cell=>{
+   const field=cell.dataset.matchCount;cell.querySelectorAll('button,input').forEach(e=>e.disabled=s.busy);
+   const note=cell.nextElementSibling;if(note?.classList.contains('match-record-source'))note.textContent=sourceText(key,c.row,field);
+   if(defaulted(localRows.get(key),field)&&metric(c.row.recordValues[field])!==null&&!own(drafts.get(key)?.values||{},field))cell.querySelector('input').value=c.row.recordValues[field];
+  });
+ }
+ function confirmZero(key){
+  const c=context(key);
+  if(!c||!eligible(c.m,c.row)||!actionState(c.m,c.team,c.row,true).confirm||saving.has(key))return;
+  const shared=window.GGFCPublicCounters?.latest(key),draft=drafts.get(key);
+  zeroConfirmations.set(key,Object.fromEntries(allowedFields(c.row).map(k=>[k,own(draft?.seenValues||{},k)?draft.seenValues[k]:shared?.values[k]??null])));
+  updateRowState(key,c);GGFC.refreshUI();
+ }
  function change(input,value){
   const row=input.closest('[data-match-record-row]');
   if(row?.hasAttribute('data-match-record-audit')&&!signedIn())return false;
@@ -76,7 +112,7 @@ window.GGFCMatchRecords=(()=>{
   const field=input.closest('[data-match-count]')?.dataset.matchCount,c=context(key);
   if(!c||!own(fields,field)||!eligible(c.m,c.row)||!allowed(c.row,field)||saving.has(key))return false;
   const local=localRows.get(key),draft=drafts.get(key)||{values:{},seenValues:{}};
-  const baseline=local&&own(local.values,field)?pendingValue(local,c.row,field):c.row.recordValues[field]??'';
+  const baseline=local&&own(local.values,field)?pendingValue(local,c.row,field):c.row.recordValues[field]??(row.hasAttribute('data-match-record-audit')?'':defaultValue(field));
   if(String(value)===String(baseline)){
    delete draft.values[field];delete draft.seenValues[field];
   }else{
@@ -85,7 +121,7 @@ window.GGFCMatchRecords=(()=>{
    if(!own(draft.seenValues,field)&&!(local&&own(local.values,field)&&!defaulted(local,field)))draft.seenValues[field]=input.dataset.sharedValue===''?null:Number(input.dataset.sharedValue);
   }
   if(Object.keys(draft.values).length)drafts.set(key,draft);else drafts.delete(key);
-  input.value=value;statuses.delete(key);batch.preview=null;updateRowState(key);GGFC.refreshUI();return true;
+  zeroConfirmations.delete(key);input.value=value;statuses.delete(key);batch.preview=null;updateRowState(key);GGFC.refreshUI();return true;
  }
  function flushRecordRefresh(savedKey){
   if(!refreshPending||pressedPointer!==null)return;
@@ -106,7 +142,7 @@ window.GGFCMatchRecords=(()=>{
   if(!window.GGFCPublicCounters){statuses.set(key,'기기 저장 · 공유 연결 준비 중');return false;}
   saving.add(key);statuses.set(key,'기기 저장 · 공유 중…');updateRowState(key);
   try{
-   const result=Object.keys(values).length?await GGFCPublicCounters.publish(key,c.m,c.team,c.row.player,values,local.baseValues,local.seenValues,local.shareStamp,defaults,local.saveSource):{ok:true,preserved:true};
+   const result=Object.keys(values).length?await GGFCPublicCounters.publish(key,c.m,c.team,c.row.player,values,local.baseValues,local.seenValues,local.shareStamp,defaults,local.saveSource,local.memberParticipation):{ok:true,preserved:true};
    if(result.ok){
     const next=new Map(localRows);next.delete(key);
     statuses.set(key,writeLocal(next)?result.preserved?'기존 확정 기록 유지':'공유 반영 완료':'공유 완료 · 기기 대기 기록 정리 필요');
@@ -118,8 +154,12 @@ window.GGFCMatchRecords=(()=>{
  async function saveRow(key,{confirmMissing=true,saveSource=confirmMissing?'matchDetail':'abilityAudit'}={}){
   if((!confirmMissing||saveSource==='adminBatch')&&!signedIn())return false;
   const local=localRows.get(key),draft=drafts.get(key),c=context(key);
-  if(!c||saving.has(key)||!draft&&!local&&(!confirmMissing||!hasMissing(c.row)))return false;
+  if(!c||saving.has(key))return false;
   if(!eligible(c.m,c.row)){toast('출전 명단을 확인해 주세요.');return false;}
+  const member=saveSource==='matchDetail',queued=!!local&&!draft&&!zeroConfirmations.has(key);
+  const zero=member&&!queued&&allZero(c.m,c.team,c.row),confirmation=zero?zeroConfirmations.get(key):null;
+  if(zero&&!confirmation)return false;
+  if(!draft&&!local&&!confirmation&&(member||!confirmMissing||!hasMissing(c.row)))return false;
   const values={},baseValues={...local?.baseValues},defaultFields=new Set((local?.defaultFields||[]).filter(k=>!own(draft?.values||{},k))),seenValues={...local?.seenValues,...draft?.seenValues,...conflicts.get(key)};
   for(const [field,raw] of Object.entries({...local?.values,...draft?.values})){
    if(defaultFields.has(field)&&(!allowed(c.row,field)||base(c.row,field)!==null)){defaultFields.delete(field);continue;}
@@ -129,19 +169,23 @@ window.GGFCMatchRecords=(()=>{
    values[field]=value;
    baseValues[field]=base(c.row,field)??baseValues[field]??null;
   }
-  if(confirmMissing){
+  if(confirmation){
+   for(const field of allowedFields(c.row)){
+    values[field]=0;baseValues[field]=base(c.row,field);seenValues[field]=confirmation[field];defaultFields.delete(field);
+   }
+  }else if(confirmMissing&&!queued){
    for(const field of Object.keys(fields))if(allowed(c.row,field)&&metric(c.row.recordValues[field])===null&&!own(values,field)){values[field]=0;baseValues[field]=null;seenValues[field]=null;defaultFields.add(field);}
   }
   if(!Object.keys(values).length)return false;
-  const record={fixtureKey:verifiedFixtureKey(c.m),team:c.team,player:c.row.player,values,baseValues,seenValues,defaultFields:[...defaultFields],saveSource:!draft&&local?local.saveSource:saveSource,shareStamp:local?.shareStamp??null};
+  const record={fixtureKey:verifiedFixtureKey(c.m),team:c.team,player:c.row.player,values,baseValues,seenValues,defaultFields:[...defaultFields],saveSource:queued?local.saveSource:saveSource,memberParticipation:queued?local.memberParticipation:member?(zero?'zeroConfirmed':'entered'):undefined,shareStamp:local?.shareStamp??null};
   const next=new Map(localRows);next.set(key,record);
   if(!writeLocal(next)){statuses.set(key,'기기 저장 실패 · 입력은 유지됩니다');updateRowState(key);toast('기기 저장 공간을 확인하세요. 입력한 카운트는 현재 화면에 유지됩니다.');return false;}
-  drafts.delete(key);conflicts.delete(key);statuses.set(key,'기기 저장 · 공유 대기');
+  drafts.delete(key);zeroConfirmations.delete(key);conflicts.delete(key);statuses.set(key,'기기 저장 · 공유 대기');
   requestRecordRefresh();return publishLocal(key);
  }
- function cancel(key){if(saving.has(key))return;drafts.delete(key);statuses.delete(key);batch.preview=null;refreshMatchDetailRecords();GGFC.refreshUI();}
- function clearLocal(key){if(saving.has(key))return;const next=new Map(localRows);next.delete(key);if(!writeLocal(next)){toast('기기 저장 상태를 확인하세요.');return;}drafts.delete(key);statuses.delete(key);conflicts.delete(key);refreshMatchDetailRecords();GGFC.refreshUI();}
- function reconcile(){for(const [key,local] of localRows){if(drafts.has(key)||saving.has(key))continue;const shared=window.GGFCPublicCounters?.latest(key);if(!window.GGFCPublicCounters?.sameValues(shared,local.values,local.defaultFields))continue;const next=new Map(localRows);next.delete(key);if(writeLocal(next)){conflicts.delete(key);statuses.set(key,'공유 반영 완료');}}}
+ function cancel(key){if(saving.has(key))return;drafts.delete(key);zeroConfirmations.delete(key);statuses.delete(key);batch.preview=null;refreshMatchDetailRecords();GGFC.refreshUI();}
+ function clearLocal(key){if(saving.has(key))return;const next=new Map(localRows);next.delete(key);if(!writeLocal(next)){toast('기기 저장 상태를 확인하세요.');return;}drafts.delete(key);zeroConfirmations.delete(key);statuses.delete(key);conflicts.delete(key);refreshMatchDetailRecords();GGFC.refreshUI();}
+ function reconcile(){for(const [key,local] of localRows){if(drafts.has(key)||saving.has(key))continue;const shared=window.GGFCPublicCounters?.latest(key);if(!window.GGFCPublicCounters?.sameValues(shared,local.values,local.defaultFields)||local.memberParticipation&&shared.memberParticipation!==local.memberParticipation)continue;const next=new Map(localRows);next.delete(key);if(writeLocal(next)){conflicts.delete(key);statuses.set(key,'공유 반영 완료');}}}
  async function retryPending(){if(!window.GGFCPublicCounters?.ready)return;for(const key of [...localRows.keys()])if(!drafts.has(key))await publishLocal(key);}
  function batchPlan(date){
   date=normDate(date);const matches=verifiedRecords().matches.filter(m=>normDate(m.date)===date),rows=[],seen=new Set();let count=0,skipped=0;
@@ -213,6 +257,7 @@ window.GGFCMatchRecords=(()=>{
    const button=e.target.closest('[data-match-count-step]'),input=button.closest('.match-count-cell').querySelector('input'),current=input.value===''?0:Number(input.value),next=Math.max(0,current+Number(button.dataset.matchCountStep));
    if(Number.isSafeInteger(next)&&next<=10000)change(input,next);return;
   }
+  if(el&&e.target.closest('[data-match-record-confirm-zero]')){confirmZero(el.dataset.matchRecordRow);return;}
   if(el&&e.target.closest('[data-match-record-save]')){saveRow(el.dataset.matchRecordRow).catch(()=>toast('공유 저장 상태를 확인해 주세요.'));return;}
   if(el&&e.target.closest('[data-match-record-cancel]'))cancel(el.dataset.matchRecordRow);
   if(el&&e.target.closest('[data-match-record-clear-local]'))clearLocal(el.dataset.matchRecordRow);
@@ -224,7 +269,7 @@ window.GGFCMatchRecords=(()=>{
   if(player&&html)player.outerHTML=html;
  });
  readLocal();
- return {canEdit:eligible,rowActionsHtml,cellHtml,playerEditorHtml,permissionMarkerHtml,auditEditorHtml,saveRow,cancel,clearLocal,hasUnsavedRow:key=>saving.has(key)||drafts.has(key),refreshPermissions,retryPending,batchPlan,renderBatchControls,saveDateZeros,get batchRunning(){return batch.running;},get batchResult(){return batch.result;},get pendingCount(){return localRows.size;},get dirty(){return drafts.size>0;},get cloudEditing(){return false;},discard(){drafts.clear();statuses.clear();batch.preview=null;refreshMatchDetailRecords();},onPublicChanged(){batch.preview=null;reconcile();requestRecordRefresh();if(!batch.running&&document.getElementById('v-data')?.classList.contains('on'))renderBatchControls();},onDatabaseChanged(){batch.preview=null;reconcile();requestRecordRefresh();retryPending();if(document.getElementById('v-data')?.classList.contains('on'))renderBatchControls();}};
+ return {canEdit:eligible,rowActionsHtml,cellHtml,playerEditorHtml,permissionMarkerHtml,auditEditorHtml,saveRow,cancel,clearLocal,hasUnsavedRow:key=>saving.has(key)||drafts.has(key)||zeroConfirmations.has(key),refreshPermissions,retryPending,batchPlan,renderBatchControls,saveDateZeros,get batchRunning(){return batch.running;},get batchResult(){return batch.result;},get pendingCount(){return localRows.size;},get dirty(){return drafts.size>0||zeroConfirmations.size>0;},get cloudEditing(){return false;},discard(){drafts.clear();zeroConfirmations.clear();statuses.clear();batch.preview=null;refreshMatchDetailRecords();},onPublicChanged(){batch.preview=null;reconcile();requestRecordRefresh();if(!batch.running&&document.getElementById('v-data')?.classList.contains('on'))renderBatchControls();},onDatabaseChanged(){batch.preview=null;reconcile();requestRecordRefresh();retryPending();if(document.getElementById('v-data')?.classList.contains('on'))renderBatchControls();}};
 })();
 window.GGFCMatchRecords.onDatabaseChanged();
 window.addEventListener('pageshow',()=>{window.GGFCMatchRecords.refreshPermissions();window.GGFCMatchRecords.retryPending();});

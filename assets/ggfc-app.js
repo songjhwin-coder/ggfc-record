@@ -7268,7 +7268,7 @@ function renderActiveView(v,options={}){
   mobilePageSwipe?.rendered(next);
 }
 // Analysis assets are requested only by an administrator opening this menu.
-const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=a6fc73717da40a45',css:'assets/ggfc-ability-audit.css?v=7d12106e52d3279e',worker:'assets/ggfc-ability-audit-worker.js?v=99ac00b7cbced330'};
+const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=a6fc73717da40a45',css:'assets/ggfc-ability-audit.css?v=7d12106e52d3279e',worker:'assets/ggfc-ability-audit-worker.js?v=ed09a30a9e653e66'};
 let abilityAuditLoader=null;
 function renderAbilityAudit(){
  const root=document.getElementById('abilityAuditRoot');
@@ -7315,9 +7315,9 @@ function withRenderCalculationCache(render){
   normDate=memoize(oldDate);normalizePlayerMatchKey=memoize(oldName);
   // Object identity avoids repeatedly serializing the full ability configuration.
   const profiles=new Map(),forms=new Map();
-  abilityPerformanceForm=(player,rounds,cfg)=>{
-    if(!forms.has(cfg))forms.set(cfg,new Map());const entries=forms.get(cfg),key=JSON.stringify([player,rounds.at(-1)?.date||'']);
-    if(!entries.has(key))entries.set(key,oldForm(player,rounds,cfg));return entries.get(key);
+  abilityPerformanceForm=(player,rounds,cfg,includeDefaults=false)=>{
+    if(!forms.has(cfg))forms.set(cfg,new Map());const entries=forms.get(cfg),key=JSON.stringify([player,rounds.at(-1)?.date||'',includeDefaults]);
+    if(!entries.has(key))entries.set(key,oldForm(player,rounds,cfg,includeDefaults));return entries.get(key);
   };
   playerOvrProfile=(player,year,cfg)=>{
     cfg=cfg||abilityConfig();const key=JSON.stringify([player,year]);
@@ -8675,12 +8675,13 @@ setAdmin(false);
 initMemberUI();initMemberPreviewUI();initRecordTableScrolling();GGFC.start();
 
 /* Release 3.25.61: bounded participation growth and evidence-based match FORM. */
-function abilityPerformanceForm(player,rounds,cfg){
+function abilityPerformanceForm(player,rounds,cfg,includeDefaults=false){
  const f=cfg.form||{}, p=cfg.growthPolicy||{}, cutoff=rounds.at(-1)?.date||'', position=playerOvrProfile(player,cutoff.slice(0,4)||String(abilityCareerStartYear()),cfg).position;
  const empty=reason=>({level:0,raw:0,modifier:0,growthMultiplier:1,status:abilityFormStatus(0),attendanceBase:0,streakPenalty:0,performance:0,recent:[],played:0,consecutive:0,ready:false,reason,position,indices:{},metrics:{},mode:'MATCH_PERFORMANCE',coverage:0});
  if(f.enabled===false)return empty('FORM 사용 안 함');
  const source=slumpAppearanceData(),key=normalizePlayerMatchKey(player),win=Math.max(1,Math.floor(num(f.window)||5));
- const rows=(position==='GR'?source.gkByPlayer:source.byPlayer).get(key)||[],seen=new Set();
+ const fieldRows=includeDefaults?source.formByPlayer:source.byPlayer,keeperRows=includeDefaults?source.formGkByPlayer:source.gkByPlayer;
+ const rows=(position==='GR'?keeperRows:fieldRows).get(key)||[],seen=new Set();
  const games=rows.filter(g=>g.date>=abilityCareerStartDate()&&g.date<=cutoff&&!seen.has(g.id)&&seen.add(g.id));
  const recent=games.slice(-win),baseline=games.slice(Math.max(0,games.length-win-num(p.baselineGames)),Math.max(0,games.length-win));
  const out={...empty('최소 '+p.minimumMatches+'경기 및 비교 기록 대기'),recent,played:recent.length,recentGames:recent.length,baselineGames:baseline.length,totalGames:games.length};
@@ -8726,8 +8727,10 @@ function abilityFormAtLastAppearance(player,cutoff,roundForms,cfg){
  const start=abilityCareerStartDate(),games=slumpAppearanceData().byPlayer.get(normalizePlayerMatchKey(player))||[];
  const asOf=games.findLast(g=>g.date<=cutoff&&g.date>=start)?.date||'';
  const date=asOf||[...roundForms.keys()].at(-1)||'';
- const evaluation=roundForms.get(date)||abilityPerformanceForm(player,date?[{date}]:[],cfg);
- return {...evaluation,asOf};
+ const rounds=date?[{date}]:[];
+ const growth=roundForms.get(date)||abilityPerformanceForm(player,rounds,cfg);
+ const evaluation=abilityPerformanceForm(player,rounds,cfg,true);
+ return {...evaluation,asOf,growthMultiplier:growth.growthMultiplier};
 }
 function abilityApplyAttendance(career,R,cfg,ledger,fm){
  const year=R.date.slice(0,4),used=ledger[year]||(ledger[year]={}),applied={};
@@ -8765,7 +8768,7 @@ function abilityPolicyGuideHtml(c){
  table(['축','출석 1일 기본 가산','연간 출석 기여 한도'],['pac','sho','pas','dri','def','phy'].map(k=>[k.toUpperCase(),c.attendance[k],c.attendance[k]>0?p.attendanceAxisCap:0]))+
  '<h3>최근 실제 출전 '+c.form.window+'경기 FORM</h3><p>경기일 5회가 아니라 실제 경기ID '+c.form.window+'개를 사용합니다. 최소 '+p.minimumMatches+'경기 이후 최근 '+c.form.window+'경기와 그 직전 최대 '+p.baselineGames+'경기(최소 '+p.minimumBaseline+'경기)를 비교합니다. 최근 가중치는 35/25/20/12/8%입니다. 과거 경기당 평균 '+p.smoothingMatches+'경기 분량을 섞어 적은 표본의 우연을 완화합니다.</p>'+
  '<p>SHO 흐름은 득점 40%·유효슛 60%, PAS 흐름은 도움 40%·키패스 60%, 필드 DEF 흐름은 수비성공으로 봅니다. 역할 비중은 PV 55/30/15, AL 35/35/30, FS 15/25/60%입니다. 골키퍼는 선방률 70%·15분당 실점 30%이며 선방·실점·시간과 두 기간 합계 '+p.minimumKeeperShots+'회 이상 상대 유효슛을 확인합니다.</p>'+
- '<p>각 항목은 두 기간 모두 '+Math.round(p.coverage*100)+'% 이상 기록되어야 하며 역할별 비중 '+Math.round(p.roleCoverage*100)+'% 이상이 확인돼야 합니다. 특히 득점만 있고 유효슛이 비어 있으면 SHO 흐름을 확정하지 않습니다. 빈칸은 미기록, 검수된 0회는 유효 자료이며 양 기간 모두 0인 지표는 하락으로 보지 않습니다.</p>'+
+ '<p>각 항목은 두 기간 모두 '+Math.round(p.coverage*100)+'% 이상 기록되어야 하며 역할별 비중 '+Math.round(p.roleCoverage*100)+'% 이상이 확인돼야 합니다. 표시 FORM은 출전 명단에 있는 선수의 미기록 유효슛·키패스·수비성공·선방에 기본 0회를 사용합니다. 득점·도움·골키퍼 실점과 시간은 원래의 기록 요건을 적용하며, 양 기간 모두 0인 지표는 하락으로 보지 않습니다.</p>'+
  '<p>평소 대비 성과 변화 '+Math.round(p.fullFormChange*100)+'%에서 FORM 최대 ±'+p.formLimit+' OVR에 도달하는 선형 보정입니다. 드문 득점·도움의 기준 분모는 최소 경기당 0.25회, 유효슛·키패스는 0.5회, 수비성공은 1회로 두어 1건 차이의 비율 폭증을 줄입니다. 최근 MOM은 1회 '+p.formMom+' OVR, 최대 +1 OVR를 더하되 총 FORM 범위는 넘지 않습니다. 자료 부족은 FORM 0·평가 보류입니다.</p>'+
  '<h3>장기 하락과 페어플레이</h3><p>FORM이 '+p.sustainedTrigger+' 이하인 상태가 '+p.sustainedDays+'개 실제 출전 경기일 지속되면, '+p.sustainedInterval+'개 출전 경기일 간격으로 확인된 하락 축만 '+p.sustainedAxisDrop+'점씩 BASE 조정합니다. 연간 포지션 가중 OVR 차감은 '+p.sustainedSeasonCap+'점 이내입니다. 기존 LONG FORM·SLUMP 차감과 중복 적용하지 않습니다. 결석·개인파울로 BASE나 FORM을 깎지 않습니다. 파울 횟수는 페어플레이 기록으로만 표시합니다.</p>'+
  '<p>최종 CURRENT OVR = 포지션 가중 BASE 원점수 + FORM, '+c.scoreMin+'~'+c.scoreMax+' 범위. 순위는 CURRENT 원점수 내림차순이며 BASE와 FORM을 함께 표시합니다. 점수는 실력·참여·최근 상태가 함께 반영된 운영 점수입니다.</p>';

@@ -10,6 +10,7 @@ const GGFC = (() => {
   const CACHE_VERSION=2,CACHE_MAX_AGE=180*86400000;
   const hasSettingsDraft=()=>!!((typeof GGFCPlayerPhotos!=='undefined'&&GGFCPlayerPhotos.dirty)||window.GGFCStartup?.dirty||window.GGFCMusicSettings?.dirty||window.GGFCStadiumTheme?.dirty||window.GGFCAppearance?.dirty||window.GGFCSoccerBeeRoster?.dirty||window.GGFCMatchRecords?.cloudEditing||(typeof squadAppearanceDirty!=='undefined'&&squadAppearanceDirty)||(typeof menuSettingsDirty!=='undefined'&&menuSettingsDirty)||(typeof careerFrameSettingsDirty!=='undefined'&&careerFrameSettingsDirty)||(typeof analysisStartSettingsDirty!=='undefined'&&analysisStartSettingsDirty)||(typeof cardDesignSettingsDirty!=='undefined'&&cardDesignSettingsDirty));
   function discardSettingsDraft(){if(typeof GGFCPlayerPhotos!=='undefined')GGFCPlayerPhotos.discard();window.GGFCStartup?.discard();window.GGFCMusicSettings?.discard();window.GGFCStadiumTheme?.discard();window.GGFCAppearance?.discard();window.GGFCSoccerBeeRoster?.discard();window.GGFCThumbnail?.discard();window.GGFCMatchRecords?.discard();if(typeof squadAppearanceDirty!=='undefined'){squadAppearanceDirty=false;squadAppearanceDraft=null;}if(typeof menuSettingsDirty!=='undefined'){menuSettingsDirty=false;menuEditorDraft=null;}if(typeof cardDesignSettingsDirty!=='undefined')cardDesignSettingsDirty=false;if(typeof careerFrameSettingsDirty!=='undefined')careerFrameSettingsDirty=false;if(typeof analysisStartSettingsDirty!=='undefined')analysisStartSettingsDirty=false;}
+  const matchCounterDefaults=Object.freeze({sot:0,keyPass:0,defSuccess:0,saves:0});
   const fields=['matches','attendance','goals','saves','fouls','moms','specials','roster','soccerbee'];
   const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
   const copy=v=>JSON.parse(JSON.stringify(v));
@@ -64,7 +65,7 @@ const GGFC = (() => {
   function split(data,revision,uid,timestamp){
     const clean=normalizeDB(data),records={},players={};
     fields.forEach(k=>(['roster','soccerbee'].includes(k)?players:records)[k]=clean[k]);
-    const encoded=transformKeys({records,players,settings:clean.settings});
+    const encoded=transformKeys({records,players,settings:{...clean.settings,matchCounterDefaults}});
     // The reserved Firebase .sv sentinel must reach the SDK unchanged.
     encoded.meta={version:'3.18.4',revision,updatedBy:uid,savedAt:timestamp,keyEncoding:'base64url-v1'};
     return encoded;
@@ -569,7 +570,7 @@ const GGFC = (() => {
     const records=Number(state.latest?.meta?.revision)===state.revision?state.latest?.records:null;
     return {ref:database?database.ref('ggfc/teamCounterRecords/v1'):null,revision:state.revision,records,ready:!!records&&state.ready&&state.serverSeen&&state.connected&&!state.dirty&&!state.saving&&!state.conflict&&!state.error&&navigator.onLine!==false};
   }
-  return {publicCounterContext,get recordStatus(){
+  return {publicCounterContext,matchCounterDefaults,get recordStatus(){
     const offline=navigator.onLine===false;
     if(state.ready)return offline||state.error||!state.connected||!state.serverSeen?'cached':'ready';
     return offline?'offline':state.error?'unavailable':'loading';

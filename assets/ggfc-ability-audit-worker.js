@@ -1,4 +1,4 @@
-/* Generated from current core + SLUMP; source SHA256 976f84785ba3739cca2a4f3f48cbc75cdd55fd889a7e1f10c813129721f55571 */
+/* Generated from current core + SLUMP; source SHA256 3969aec960e755e8e799b37d4f29d52c225ac2f5e5cf2153c2cc9f3d37cb0f54 */
 const GGFCSlump=(()=>{
  const defaults={enabled:true,startDate:'2026-10-20',recentGames:10,baselineGames:20,minimumBaselineGames:10,formTrigger:-2,performanceTrigger:75,persistenceRounds:4,interval:4,recoveryPerformance:85,recoveryRounds:3,slumpDrop:.20,severeDrop:.35,criticalDrop:.50,seasonCap:1.5,storyEnabled:false};
  Object.assign(defaults,{recoveryStartDate:'2026-10-27',recoveryPercent:25,severePerformance:70,criticalPerformance:60});
@@ -162,6 +162,7 @@ function slumpAppearanceData(){
  for(const r of playerSaveRows())if(r.saves!==null&&r.saves!==undefined)saves.set(key(r),num(r.saves));
  const people=new Map();
  const include=r=>{const m=matches.get(String(r.id));if(!m||isOwnGoalPlayer(r.player)||!playerEligibleOn(r.player,m.date)||forfeitTeamNames(m).length)return;people.set(key(r),r);};
+ const officialAttendance=new Set(v.attendance.map(key)),formEligible=new Set();
  v.attendance.forEach(include);
  // Positive events prove an appearance, but never award official attendance here.
  for(const r of v.goals)if(num(r.g)>0||num(r.a)>0)include(r);
@@ -172,13 +173,21 @@ function slumpAppearanceData(){
   if(playerTeams.get(String(r.id)+'|'+normalizePlayerMatchKey(r.player)).size!==1)continue;
   const m=matches.get(String(r.id)),k=key(r),t=teamKey(r.id,r.team),gf=num(r.team===m.home?m.hs:m.as),g=goals.get(k),extra=extras.get(k),completeGoals=(teamGoals.get(t)||0)===gf;
   const row={id:verifiedFixtureKey(m),date:normDate(m.date),no:String(m.no||''),round:String(m.round||''),team:r.team,player:r.player,g:completeGoals?(g?.g||0):null,a:(m[r.team===m.home?'hAssistsRecorded':'aAssistsRecorded']===true||teamAssists.get(t)>0||gf===0)?(g?.a||0):null,mom:mom.get(k)||0,sot:extra?.sot??null,keyPass:extra?.keyPass??null,defSuccess:extra?.defSuccess??null};
+  if(officialAttendance.has(k))formEligible.add(key(row));
   const p=normalizePlayerMatchKey(r.player);if(!byPlayer.has(p))byPlayer.set(p,[]);byPlayer.get(p).push(row);byFixture.set(k,row);
  }
  const gkByPlayer=new Map(),keeper=goalkeeperRecordData();
  for(const r of keeper.rows){const base=byFixture.get(key(r));if(!base)continue;const p=normalizePlayerMatchKey(r.player);if(!gkByPlayer.has(p))gkByPlayer.set(p,[]);gkByPlayer.get(p).push({...base,ga:r.warning?null:r.ga,minutes:r.warning?null:r.minutes,saves:r.warning?null:saves.get(key(r))??null});}
  const sort=(a,b)=>a.date.localeCompare(b.date)||a.no.localeCompare(b.no,undefined,{numeric:true})||a.round.localeCompare(b.round,undefined,{numeric:true})||a.id.localeCompare(b.id);
  for(const rows of [...byPlayer.values(),...gkByPlayer.values()])rows.sort(sort);
- return slumpAppearanceCache={refs,byPlayer,gkByPlayer,issues:links.issues.length+keeper.issues.length};
+ // Keep verified count inputs distinct from zero-filled FORM observations.
+ const withFormDefaults=(source,fields)=>new Map([...source].map(([player,rows])=>[player,rows.map(row=>{
+  const missing=formEligible.has(key(row))?fields.filter(field=>row[field]==null):[];
+  return missing.length?{...row,...Object.fromEntries(missing.map(field=>[field,0])),formDefaultFields:missing}:row;
+ })]));
+ const formByPlayer=withFormDefaults(byPlayer,['sot','keyPass','defSuccess']);
+ const formGkByPlayer=withFormDefaults(gkByPlayer,['saves']);
+ return slumpAppearanceCache={refs,byPlayer,gkByPlayer,formByPlayer,formGkByPlayer,issues:links.issues.length+keeper.issues.length};
 }
 function playerSlumpTimeline(player,rounds,forms,cfg){
  const source=slumpAppearanceData(),key=normalizePlayerMatchKey(player),start=abilityCareerStartDate(),games=(source.byPlayer.get(key)||[]).filter(g=>g.date>=start),gk=(source.gkByPlayer.get(key)||[]).filter(g=>g.date>=start);
@@ -1725,12 +1734,13 @@ function playerSquadDisplayTeam(player,info={}){
   // Missing/ambiguous squad membership must not silently resurrect an old match team.
   return teams.length?teams.join(' · '):'-';
 }
-function abilityPerformanceForm(player,rounds,cfg){
+function abilityPerformanceForm(player,rounds,cfg,includeDefaults=false){
  const f=cfg.form||{}, p=cfg.growthPolicy||{}, cutoff=rounds.at(-1)?.date||'', position=playerOvrProfile(player,cutoff.slice(0,4)||String(abilityCareerStartYear()),cfg).position;
  const empty=reason=>({level:0,raw:0,modifier:0,growthMultiplier:1,status:abilityFormStatus(0),attendanceBase:0,streakPenalty:0,performance:0,recent:[],played:0,consecutive:0,ready:false,reason,position,indices:{},metrics:{},mode:'MATCH_PERFORMANCE',coverage:0});
  if(f.enabled===false)return empty('FORM 사용 안 함');
  const source=slumpAppearanceData(),key=normalizePlayerMatchKey(player),win=Math.max(1,Math.floor(num(f.window)||5));
- const rows=(position==='GR'?source.gkByPlayer:source.byPlayer).get(key)||[],seen=new Set();
+ const fieldRows=includeDefaults?source.formByPlayer:source.byPlayer,keeperRows=includeDefaults?source.formGkByPlayer:source.gkByPlayer;
+ const rows=(position==='GR'?keeperRows:fieldRows).get(key)||[],seen=new Set();
  const games=rows.filter(g=>g.date>=abilityCareerStartDate()&&g.date<=cutoff&&!seen.has(g.id)&&seen.add(g.id));
  const recent=games.slice(-win),baseline=games.slice(Math.max(0,games.length-win-num(p.baselineGames)),Math.max(0,games.length-win));
  const out={...empty('최소 '+p.minimumMatches+'경기 및 비교 기록 대기'),recent,played:recent.length,recentGames:recent.length,baselineGames:baseline.length,totalGames:games.length};
@@ -1776,8 +1786,10 @@ function abilityFormAtLastAppearance(player,cutoff,roundForms,cfg){
  const start=abilityCareerStartDate(),games=slumpAppearanceData().byPlayer.get(normalizePlayerMatchKey(player))||[];
  const asOf=games.findLast(g=>g.date<=cutoff&&g.date>=start)?.date||'';
  const date=asOf||[...roundForms.keys()].at(-1)||'';
- const evaluation=roundForms.get(date)||abilityPerformanceForm(player,date?[{date}]:[],cfg);
- return {...evaluation,asOf};
+ const rounds=date?[{date}]:[];
+ const growth=roundForms.get(date)||abilityPerformanceForm(player,rounds,cfg);
+ const evaluation=abilityPerformanceForm(player,rounds,cfg,true);
+ return {...evaluation,asOf,growthMultiplier:growth.growthMultiplier};
 }
 function abilityApplyAttendance(career,R,cfg,ledger,fm){
  const year=R.date.slice(0,4),used=ledger[year]||(ledger[year]={}),applied={};
@@ -1874,7 +1886,7 @@ function auditFinish(core,state,cfg,checkpoint=null,form=null){
 function auditFormDiagnostics(player,result,cfg){
  const f=result.form,p=cfg.growthPolicy,win=Math.max(1,Math.floor(num(cfg.form.window)||5)),maxBase=Math.max(0,num(p.baselineGames)),minBase=num(p.minimumBaseline),coverage=num(p.coverage),end=f.asOf||result.careerRounds.at(-1)?.date||'';
  const finite=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0,source=slumpAppearanceData(),key=normalizePlayerMatchKey(player),position=f.position||'AL';
- const seen=new Set(),games=((position==='GR'?source.gkByPlayer:source.byPlayer).get(key)||[]).filter(g=>g.date>=abilityCareerStartDate()&&g.date<=end&&!seen.has(g.id)&&seen.add(g.id));
+ const seen=new Set(),games=((position==='GR'?source.formGkByPlayer:source.formByPlayer).get(key)||[]).filter(g=>g.date>=abilityCareerStartDate()&&g.date<=end&&!seen.has(g.id)&&seen.add(g.id));
  const recent=games.slice(-win),baseline=games.slice(Math.max(0,games.length-win-maxBase),Math.max(0,games.length-win));
  const definitions=position==='GR'?[['def','골키퍼 수비',['ga','saves','minutes']]]:[['sho','슈팅',['g','sot']],['pas','패스',['a','keyPass']],['def','수비',['defSuccess']]];
  const role=position==='GR'?{def:1}:(GGFCSlump.weights[position]||GGFCSlump.weights.AL),needed=(n,min=0)=>Math.max(min,Math.ceil(n*coverage-1e-10));
@@ -1900,7 +1912,7 @@ function auditFormDiagnostics(player,result,cfg){
  const inspected=new Set([...recent,...baseline].map(g=>g.id)),keeper=position==='GR'?goalkeeperRecordData([...matches].filter(([id])=>inspected.has(id)).map(([,m])=>m)):{rows:[]},keeperWarnings=new Map(keeper.rows.filter(r=>r.warning).map(r=>[JSON.stringify([String(r.id),teamRecordTeamKey(r.team),normalizePlayerMatchKey(r.player)]),r]));
  const describe=(g,i,period)=>{
   const m=matches.get(g.id),id=m?.id||'',appearance=JSON.stringify([String(id),teamRecordTeamKey(g.team),key]),extra=extras.get(appearance),warning=keeperWarnings.get(appearance),origins={},inputValues={};
-  for(const metric of ['sot','keyPass','defSuccess','saves']){origins[metric]=extra?.counterFields?.includes(metric)?'공유':extra?.appFields?.includes(metric)?'앱':finite(g[metric])?'DB':'미기록';if(finite(extra?.[metric]))inputValues[metric]=extra[metric];}
+  for(const metric of ['sot','keyPass','defSuccess','saves']){origins[metric]=g.formDefaultFields?.includes(metric)?'기본 0회':extra?.counterFields?.includes(metric)?'공유':extra?.appFields?.includes(metric)?'앱':finite(g[metric])?'DB':'미기록';if(finite(extra?.[metric]))inputValues[metric]=extra[metric];}
   if(!finite(inputValues.saves)&&saveInputs.has(appearance)){inputValues.saves=saveInputs.get(appearance);origins.saves='DB';}
   if(warning)for(const metric of ['ga','minutes'])inputValues[metric]=warning[metric];
   const notes=[];if(position!=='GR'&&g.g===null)notes.push('득점자 합계와 팀 점수 확인');if(position!=='GR'&&g.a===null)notes.push('도움 0회 여부 확인');if(warning)notes.push(warning.warning);if(period==='unlinked')notes.push('키퍼실점·수행시간이 FORM 경기로 연결되지 않음');

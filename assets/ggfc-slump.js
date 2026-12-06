@@ -164,6 +164,7 @@ function slumpAppearanceData(){
  for(const r of playerSaveRows())if(r.saves!==null&&r.saves!==undefined)saves.set(key(r),num(r.saves));
  const people=new Map();
  const include=r=>{const m=matches.get(String(r.id));if(!m||isOwnGoalPlayer(r.player)||!playerEligibleOn(r.player,m.date)||forfeitTeamNames(m).length)return;people.set(key(r),r);};
+ const officialAttendance=new Set(v.attendance.map(key)),formEligible=new Set();
  v.attendance.forEach(include);
  // Positive events prove an appearance, but never award official attendance here.
  for(const r of v.goals)if(num(r.g)>0||num(r.a)>0)include(r);
@@ -174,13 +175,21 @@ function slumpAppearanceData(){
   if(playerTeams.get(String(r.id)+'|'+normalizePlayerMatchKey(r.player)).size!==1)continue;
   const m=matches.get(String(r.id)),k=key(r),t=teamKey(r.id,r.team),gf=num(r.team===m.home?m.hs:m.as),g=goals.get(k),extra=extras.get(k),completeGoals=(teamGoals.get(t)||0)===gf;
   const row={id:verifiedFixtureKey(m),date:normDate(m.date),no:String(m.no||''),round:String(m.round||''),team:r.team,player:r.player,g:completeGoals?(g?.g||0):null,a:(m[r.team===m.home?'hAssistsRecorded':'aAssistsRecorded']===true||teamAssists.get(t)>0||gf===0)?(g?.a||0):null,mom:mom.get(k)||0,sot:extra?.sot??null,keyPass:extra?.keyPass??null,defSuccess:extra?.defSuccess??null};
+  if(officialAttendance.has(k))formEligible.add(key(row));
   const p=normalizePlayerMatchKey(r.player);if(!byPlayer.has(p))byPlayer.set(p,[]);byPlayer.get(p).push(row);byFixture.set(k,row);
  }
  const gkByPlayer=new Map(),keeper=goalkeeperRecordData();
  for(const r of keeper.rows){const base=byFixture.get(key(r));if(!base)continue;const p=normalizePlayerMatchKey(r.player);if(!gkByPlayer.has(p))gkByPlayer.set(p,[]);gkByPlayer.get(p).push({...base,ga:r.warning?null:r.ga,minutes:r.warning?null:r.minutes,saves:r.warning?null:saves.get(key(r))??null});}
  const sort=(a,b)=>a.date.localeCompare(b.date)||a.no.localeCompare(b.no,undefined,{numeric:true})||a.round.localeCompare(b.round,undefined,{numeric:true})||a.id.localeCompare(b.id);
  for(const rows of [...byPlayer.values(),...gkByPlayer.values()])rows.sort(sort);
- return slumpAppearanceCache={refs,byPlayer,gkByPlayer,issues:links.issues.length+keeper.issues.length};
+ // Keep verified count inputs distinct from zero-filled FORM observations.
+ const withFormDefaults=(source,fields)=>new Map([...source].map(([player,rows])=>[player,rows.map(row=>{
+  const missing=formEligible.has(key(row))?fields.filter(field=>row[field]==null):[];
+  return missing.length?{...row,...Object.fromEntries(missing.map(field=>[field,0])),formDefaultFields:missing}:row;
+ })]));
+ const formByPlayer=withFormDefaults(byPlayer,['sot','keyPass','defSuccess']);
+ const formGkByPlayer=withFormDefaults(gkByPlayer,['saves']);
+ return slumpAppearanceCache={refs,byPlayer,gkByPlayer,formByPlayer,formGkByPlayer,issues:links.issues.length+keeper.issues.length};
 }
 function playerSlumpTimeline(player,rounds,forms,cfg){
  const source=slumpAppearanceData(),key=normalizePlayerMatchKey(player),start=abilityCareerStartDate(),games=(source.byPlayer.get(key)||[]).filter(g=>g.date>=start),gk=(source.gkByPlayer.get(key)||[]).filter(g=>g.date>=start);

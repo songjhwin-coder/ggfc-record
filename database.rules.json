@@ -240,6 +240,9 @@
                 "$other": {
                   ".validate": false
                 },
+                "memberParticipation": {
+                  ".validate": "newData.isString() && (newData.val() === 'entered' || newData.val() === 'zeroConfirmed') && (newData.val() === data.val() || (newData.parent().child('saveSource').val() === 'matchDetail' && (newData.val() === 'entered' || (newData.parent().child('values/sot').val() === '0' && newData.parent().child('values/keyPass').val() === '0' && newData.parent().child('values/defSuccess').val() === '0' && (!newData.parent().child('values/saves').exists() || newData.parent().child('values/saves').val() === '0')))) || (auth != null && auth.token.email === 'ggfc-admin@example.com' && auth.token.firebase.sign_in_provider === 'password'))"
+                },
                 "saveSource": {
                   ".validate": "newData.isString() && (newData.val() === 'matchDetail' || ((newData.val() === 'adminBatch' || newData.val() === 'abilityAudit') && auth != null && auth.token.email === 'ggfc-admin@example.com' && auth.token.firebase.sign_in_provider === 'password'))"
                 },
