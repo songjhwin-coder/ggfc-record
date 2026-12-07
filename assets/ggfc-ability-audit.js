@@ -200,7 +200,32 @@ window.GGFCAbilityAudit=(()=>{
    w.postMessage({type:'run',player,cutoff});
   }catch(error){if(valid()){stop();message('분석을 시작하지 못했습니다: '+error.message);}}
  }
+ function mixedFormHtml(f){
+  const m=f.mixed,label=key=>({GR:'골키퍼',FIELD:'필드',REVIEW:'확인 대상'})[key];
+  const verdict=f.ready?(m.partial?'부분 평가':'평가 가능'):'평가 보류';
+  const diagnostics=f===report.result.form?report.formDiagnostics?.roles:null;
+  const details=m.roles.map(role=>{
+   const form=role.form,d=diagnostics?.[role.key];
+   const gk=d?.gk;
+   const samples=d?table(['기록 항목','최근 유효 / 필요','직전 유효 / 필요'],d.groups.map(group=>[
+    E(group.label),group.recentKnown+' / '+group.requiredRecent,group.baselineKnown+' / '+group.requiredBaseline
+   ])):'';
+   const shots=gk?'<p>상대 유효슛(선방+실점) '+gk.recent.shots+'회 + '+gk.baseline.shots+'회 / 최소 '+gk.shotsRequired+
+    '회 · 키퍼 수행시간 '+N(gk.recent.minutes)+'분 / '+N(gk.baseline.minutes)+'분</p>':'';
+   return '<h4>'+label(role.key)+' FORM 근거</h4><p>최근 '+(form.recentGames||0)+'경기 · 직전 비교 '+(form.baselineGames||0)+'경기 · '+E(form.reason)+'</p>'+samples+shots;
+  }).join('');
+  return '<section class="aa-form-explain"><p class="aa-form-verdict '+(f.ready?'aa-form-ready':'aa-form-wait')+'"><b>'+
+   verdict+'</b> · '+E(f.reason)+'</p><p>표시 FORM '+signed(f.modifier)+' OVR · 기존 성장 배율 ×'+N(f.growthMultiplier)+
+   ' · 평가 기준일 '+E(f.asOf||'없음')+' · 최근 '+m.window+'경기 중 '+m.count+'경기 평가 가능 / 최소 '+m.minimum+'경기</p>'+
+   table(['역할','최근 출전','역할 기준일','역할 FORM','최종 반영 비율'],m.roles.map(role=>[
+    label(role.key),role.count+'경기',E(role.form.asOf||'—'),role.form.ready?signed(role.form.modifier)+' OVR':'평가 보류',N(role.weight*100,1)+'%'
+   ]))+
+   table(['경기일','경기번호 / 경기','팀','판정','확인 사항'],m.recent.map(g=>[E(g.date),E(g.no+' / '+g.round),E(g.team),label(g.role),E(g.reason||(g.role==='FIELD'?'공식 출석 · 선수 키퍼 기록 공란':'키퍼 기록 연결'))]))+
+   details+'</section>';
+ }
+
  function formHtml(f){
+  if(f.mixed)return mixedFormHtml(f);
   if(f.mode!=='MATCH_PERFORMANCE')return '<p>FORM 평가 보류</p>';
   const d=report.formDiagnostics;if(!d)return '<p>'+E(f.reason)+'</p>';
   const names={g:'득점',a:'도움',sot:'유효슛',keyPass:'키패스',defSuccess:'수비성공',saves:'선방',ga:'키퍼실점',minutes:'키퍼 수행시간(분)',mom:'MOM'},percent=v=>N(v*100,2)+'%',range=list=>list.length?list[0].date+' ~ '+list.at(-1).date:'없음';
@@ -310,7 +335,7 @@ window.GGFCAbilityAudit=(()=>{
   sendRequest(mode,{type:'dailyPage',mode,page:dailyPages[mode],axis:panel.querySelector('[data-daily-axis]')?.value||'',metric:panel.querySelector('[data-daily-metric]')?.value||'',direction:panel.querySelector('[data-daily-direction]')?.value||''});
  }
  function transitionCell(before,after){return '<span class="aa-transition">'+N(before)+' <span aria-label="에서">→</span> <b>'+N(after)+'</b></span>';}
- function formState(f){return '<span class="aa-form-state '+(f.ready?'':'aa-pending')+'" title="'+E(f.reason)+'">'+(f.ready?'평가 가능':'평가 보류')+'</span>';}
+ function formState(f){return '<span class="aa-form-state '+(f.ready?'':'aa-pending')+'" title="'+E(f.reason)+'">'+(f.ready?(f.partial?'부분 평가':'평가 가능'):'평가 보류')+'</span>';}
  function showDaily(data){
   if(!allowed())return;const mode=data.mode,panel=root.querySelector('[data-daily="'+mode+'"]');dailyPages[mode]=data.page;
   const detail=d=>'<button class="btn" type="button" data-day="'+E(d.date)+'">'+(mode==='loss'?'하락 이유':'변동 이유')+'</button>';

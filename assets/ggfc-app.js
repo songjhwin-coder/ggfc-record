@@ -7269,7 +7269,7 @@ function renderActiveView(v,options={}){
   mobilePageSwipe?.rendered(next);
 }
 // Analysis assets are requested only by an administrator opening this menu.
-const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=f03ecd2bef425936',css:'assets/ggfc-ability-audit.css?v=7d12106e52d3279e',worker:'assets/ggfc-ability-audit-worker.js?v=545c8f8af69c9663'};
+const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=1314afc1ca9451e2',css:'assets/ggfc-ability-audit.css?v=7d12106e52d3279e',worker:'assets/ggfc-ability-audit-worker.js?v=97212ab6ce4c55d1'};
 let abilityAuditLoader=null;
 function renderAbilityAudit(){
  const root=document.getElementById('abilityAuditRoot');
@@ -8677,13 +8677,18 @@ initMemberUI();initMemberPreviewUI();initRecordTableScrolling();GGFC.start();
 
 /* Release 3.25.61: bounded participation growth and evidence-based match FORM. */
 function abilityPerformanceForm(player,rounds,cfg,includeDefaults=false){
- const f=cfg.form||{}, p=cfg.growthPolicy||{}, cutoff=rounds.at(-1)?.date||'', position=playerOvrProfile(player,cutoff.slice(0,4)||String(abilityCareerStartYear()),cfg).position;
+ const cutoff=rounds.at(-1)?.date||'',position=playerOvrProfile(player,cutoff.slice(0,4)||String(abilityCareerStartYear()),cfg).position;
+ if(cfg.form?.enabled===false)return abilityFormFromGames([],cutoff,position,cfg);
+ const source=slumpAppearanceData(),key=normalizePlayerMatchKey(player);
+ const fieldRows=includeDefaults?source.formByPlayer:source.byPlayer,keeperRows=includeDefaults?source.formGkByPlayer:source.gkByPlayer;
+ const rows=(position==='GR'?keeperRows:fieldRows).get(key)||[],seen=new Set(),start=abilityCareerStartDate();
+ const games=rows.filter(g=>g.date>=start&&g.date<=cutoff&&!seen.has(g.id)&&seen.add(g.id));
+ return abilityFormFromGames(games,cutoff,position,cfg);
+}
+function abilityFormFromGames(games,cutoff,position,cfg){
+ const f=cfg.form||{},p=cfg.growthPolicy||{},win=Math.max(1,Math.floor(num(f.window)||5));
  const empty=reason=>({level:0,raw:0,modifier:0,growthMultiplier:1,status:abilityFormStatus(0),attendanceBase:0,streakPenalty:0,performance:0,recent:[],played:0,consecutive:0,ready:false,reason,position,indices:{},metrics:{},mode:'MATCH_PERFORMANCE',coverage:0});
  if(f.enabled===false)return empty('FORM 사용 안 함');
- const source=slumpAppearanceData(),key=normalizePlayerMatchKey(player),win=Math.max(1,Math.floor(num(f.window)||5));
- const fieldRows=includeDefaults?source.formByPlayer:source.byPlayer,keeperRows=includeDefaults?source.formGkByPlayer:source.gkByPlayer;
- const rows=(position==='GR'?keeperRows:fieldRows).get(key)||[],seen=new Set();
- const games=rows.filter(g=>g.date>=abilityCareerStartDate()&&g.date<=cutoff&&!seen.has(g.id)&&seen.add(g.id));
  const recent=games.slice(-win),baseline=games.slice(Math.max(0,games.length-win-num(p.baselineGames)),Math.max(0,games.length-win));
  const out={...empty('최소 '+p.minimumMatches+'경기 및 비교 기록 대기'),recent,played:recent.length,recentGames:recent.length,baselineGames:baseline.length,totalGames:games.length};
  if(recent.length&&recent.at(-1).date!==cutoff){out.reason='기준 경기일 미출전 · 새 FORM 평가 보류';return out;}
@@ -8724,6 +8729,82 @@ function abilityPerformanceForm(player,rounds,cfg,includeDefaults=false){
  const level=limit?Math.max(-5,Math.min(5,Math.round(modifier/limit*5))):0;
  return {...out,ready:true,reason:'최근 실제 출전 '+win+'경기 / 직전 최대 '+p.baselineGames+'경기 비교',modifier,level,raw:level,performance:change,growthMultiplier:Math.max(.9,Math.min(1.1,1+modifier*.025)),status:abilityFormStatus(level)};
 }
+// The displayed GR assessment uses official appearances and the same verified
+// counters as the legacy engine. This role index is discarded with the source cache.
+function abilityKeeperFormAppearances(player,source){
+ const appearanceKey=(id,team,name)=>JSON.stringify([String(id),team,normalizePlayerMatchKey(name)]);
+ const teamKey=(id,team)=>JSON.stringify([id,team]);
+ if(!source.keeperFormIndex){
+  const records=verifiedRecords(),matches=new Map(records.matches.map(m=>[m.id,m]));
+  const fixtures=new Map(records.matches.map(m=>[verifiedFixtureKey(m),m])),issues=new Map();
+  for(const issue of source.keeperIssues){
+   if(!String(issue.text??'').trim())continue;
+   const match=matches.get(issue.id);
+   if(match)issues.set(teamKey(verifiedFixtureKey(match),issue.team),issue.reason);
+  }
+  // A bad or missing match ID must not turn an identifiable input into a
+  // blank keeper cell. Use metadata only to flag it for review.
+  const invalidIds=new Set(source.keeperIssues.filter(issue=>String(issue.text??'').trim()).map(issue=>teamKey(issue.id,issue.team)));
+  for(const cell of DB.settings?.goalkeeperEntries||[]){
+   if(!String(cell.text??'').trim())continue;
+   const id=records.aliases.get(String(cell.id));
+   if(id&&!invalidIds.has(teamKey(id,cell.team)))continue;
+   const date=normDate(cell.date);
+   for(const match of records.matches){
+    if(match.id===id||match.date!==date||String(match.no)!==String(cell.no)||String(match.round)!==String(cell.round)||![match.home,match.away].includes(cell.team))continue;
+    if(cell.comp&&(isLeagueFamilyComp(cell.comp)?!isLeagueFamilyComp(match.comp):compCompact(match.comp)!==compCompact(cell.comp)))continue;
+    issues.set(teamKey(verifiedFixtureKey(match),cell.team),'키퍼 기록의 경기 연결을 확인하세요.');
+   }
+  }
+  const fieldPositions=new Map();
+  for(const row of records.attendance){
+   const position=normalizeAbilityPosition(row.position||row.pos||'');
+   if(position&&position!=='GR')fieldPositions.set(appearanceKey(row.id,row.team,row.player),position);
+  }
+  source.keeperFormIndex={fixtures,issues,fieldPositions,players:new Map()};
+ }
+ const {fixtures,issues,fieldPositions,players}=source.keeperFormIndex,key=normalizePlayerMatchKey(player);
+ if(!players.has(key)){
+  const keeper=new Map((source.formGkByPlayer.get(key)||[]).map(row=>[row.id,row])),seen=new Set(),rows=[];
+  for(const row of source.formByPlayer.get(key)||[]){
+   if(!source.formEligible.has(appearanceKey(row.id,row.team,row.player))||seen.has(row.id))continue;
+   seen.add(row.id);
+   const match=fixtures.get(row.id),recordKey=appearanceKey(match.id,row.team,row.player);
+   const gk=keeper.get(row.id),warning=issues.get(teamKey(row.id,row.team));
+   if(warning)rows.push({role:'REVIEW',reason:warning,record:row});
+   else if(gk)rows.push({role:'GR',record:gk});
+   else if(source.saves.get(recordKey)>0)rows.push({role:'REVIEW',reason:'선방 기록의 키퍼 실점·수행시간 확인 필요',record:row});
+   else rows.push({role:'FIELD',position:fieldPositions.get(recordKey)||'AL',record:row});
+  }
+  players.set(key,rows);
+ }
+ return players.get(key);
+}
+function abilityMixedKeeperForm(player,cutoff,cfg,legacy){
+ const win=Math.max(1,Math.floor(num(cfg.form?.window)||5)),start=abilityCareerStartDate();
+ const games=abilityKeeperFormAppearances(player,slumpAppearanceData()).filter(({record})=>record.date>=start&&record.date<=cutoff);
+ const window=games.slice(-win),minimum=Math.ceil(win*.6);
+ const roles=['GR','FIELD'].map(key=>{
+  const sameRole=games.filter(g=>g.role===key),last=sameRole.at(-1),date=last?.record.date||'';
+  const count=window.filter(g=>g.role===key).length;
+  const form=abilityFormFromGames(sameRole.map(g=>g.record),date,key==='GR'?'GR':last?.position||'AL',cfg);
+  return {key,count,form:{...form,asOf:date}};
+ });
+ const available=roles.filter(role=>role.count&&role.form.ready),count=available.reduce((n,role)=>n+role.count,0);
+ const ready=count>=minimum,partial=ready&&count<window.length;
+ const applied=ready?available:[];
+ const weighted=key=>ready?applied.reduce((sum,role)=>sum+role.form[key]*role.count,0)/count:0;
+ const modifier=weighted('modifier'),limit=Math.max(0,num(cfg.growthPolicy.formLimit));
+ const level=limit?Math.max(-5,Math.min(5,Math.round(modifier/limit*5))):0;
+ const recent=window.map(({role,reason,record:{id,date,no,round,team}})=>({role,reason,id,date,no,round,team}));
+ const reason=ready?(partial?'최근 출전 중 평가 가능한 역할만 반영':'최근 출전의 역할별 FORM 반영'):
+  games.length?'최근 '+win+'경기 중 평가 가능한 역할 '+count+'경기 · 최소 '+minimum+'경기 필요':'공식 출석 기록 대기';
+ return {...legacy,position:'GR',asOf:games.at(-1)?.record.date||'',ready,modifier,level,raw:level,status:abilityFormStatus(level),reason,
+  recent:window.map(g=>g.record),recentGames:window.length,played:window.length,performance:weighted('performance'),indices:{},metrics:{},coverage:count/win,
+  mixed:{window:win,recent,totalGames:games.length,minimum,count,partial,
+   roles:roles.map(role=>({...role,weight:applied.includes(role)?role.count/count:0}))}};
+}
+
 function abilityFormAtLastAppearance(player,cutoff,roundForms,cfg){
  const start=abilityCareerStartDate(),games=slumpAppearanceData().byPlayer.get(normalizePlayerMatchKey(player))||[];
  const asOf=games.findLast(g=>g.date<=cutoff&&g.date>=start)?.date||'';
@@ -8731,7 +8812,9 @@ function abilityFormAtLastAppearance(player,cutoff,roundForms,cfg){
  const rounds=date?[{date}]:[];
  const growth=roundForms.get(date)||abilityPerformanceForm(player,rounds,cfg);
  const evaluation=abilityPerformanceForm(player,rounds,cfg,true);
- return {...evaluation,asOf,growthMultiplier:growth.growthMultiplier};
+ const position=playerOvrProfile(player,(cutoff||date).slice(0,4)||String(abilityCareerStartYear()),cfg).position;
+ const display=position==='GR'&&cfg.form?.enabled!==false?abilityMixedKeeperForm(player,cutoff||date,cfg,evaluation):{...evaluation,asOf};
+ return {...display,growthMultiplier:growth.growthMultiplier};
 }
 const DRIBBLE_GROWTH=Object.freeze({perSuccess:0.02,dayCap:0.08,yearCap:1});
 function abilityApplyDribble(career,R,cfg,ledger){
@@ -8779,6 +8862,7 @@ function abilityPolicyGuideHtml(c){
  table(['축','출석 1일 기본 가산','연간 출석 기여 한도'],['pac','sho','pas','dri','def','phy'].map(k=>[k.toUpperCase(),c.attendance[k],c.attendance[k]>0?p.attendanceAxisCap:0]))+
  '<h3>최근 실제 출전 '+c.form.window+'경기 FORM</h3><p>경기일 5회가 아니라 실제 경기ID '+c.form.window+'개를 사용합니다. 최소 '+p.minimumMatches+'경기 이후 최근 '+c.form.window+'경기와 그 직전 최대 '+p.baselineGames+'경기(최소 '+p.minimumBaseline+'경기)를 비교합니다. 최근 가중치는 35/25/20/12/8%입니다. 과거 경기당 평균 '+p.smoothingMatches+'경기 분량을 섞어 적은 표본의 우연을 완화합니다.</p>'+
  '<p>SHO 흐름은 득점 40%·유효슛 60%, PAS 흐름은 도움 40%·키패스 60%, 필드 DEF 흐름은 수비성공으로 봅니다. 역할 비중은 PV 55/30/15, AL 35/35/30, FS 15/25/60%입니다. 골키퍼는 선방률 70%·15분당 실점 30%이며 선방·실점·시간과 두 기간 합계 '+p.minimumKeeperShots+'회 이상 상대 유효슛을 확인합니다.</p>'+
+ '<p>등록 포지션이 GR이면 공식 출석 경기에서 키퍼와 필드를 구분합니다. 키퍼 기록 공란은 필드로 보고 입력 오류는 확인 대상으로 둡니다. 역할별 FORM을 따로 계산하고, 최근 전체 출전 중 평가 가능한 역할이 60% 이상이면 그 경기 수 비율로 합산합니다. 혼합 FORM은 화면과 CURRENT OVR에 반영합니다.</p>'+
  '<p>각 항목은 두 기간 모두 '+Math.round(p.coverage*100)+'% 이상 기록되어야 하며 역할별 비중 '+Math.round(p.roleCoverage*100)+'% 이상이 확인돼야 합니다. 표시 FORM은 출전 명단에 있는 선수의 미기록 유효슛·키패스·수비성공·선방에 기본 0회를 사용합니다. 득점·도움·골키퍼 실점과 시간은 원래의 기록 요건을 적용하며, 양 기간 모두 0인 지표는 하락으로 보지 않습니다.</p>'+
  '<p>평소 대비 성과 변화 '+Math.round(p.fullFormChange*100)+'%에서 FORM 최대 ±'+p.formLimit+' OVR에 도달하는 선형 보정입니다. 드문 득점·도움의 기준 분모는 최소 경기당 0.25회, 유효슛·키패스는 0.5회, 수비성공은 1회로 두어 1건 차이의 비율 폭증을 줄입니다. 최근 MOM은 1회 '+p.formMom+' OVR, 최대 +1 OVR를 더하되 총 FORM 범위는 넘지 않습니다. 자료 부족은 FORM 0·평가 보류입니다.</p>'+
  '<h3>장기 하락과 페어플레이</h3><p>FORM이 '+p.sustainedTrigger+' 이하인 상태가 '+p.sustainedDays+'개 실제 출전 경기일 지속되면, '+p.sustainedInterval+'개 출전 경기일 간격으로 확인된 하락 축만 '+p.sustainedAxisDrop+'점씩 BASE 조정합니다. 연간 포지션 가중 OVR 차감은 '+p.sustainedSeasonCap+'점 이내입니다. 기존 LONG FORM·SLUMP 차감과 중복 적용하지 않습니다. 결석·개인파울로 BASE나 FORM을 깎지 않습니다. 파울 횟수는 페어플레이 기록으로만 표시합니다.</p>'+
@@ -8795,7 +8879,7 @@ function abilityFormDateLabel(record){
  const date=record.form?.asOf;
  return date&&date<record.cutoffDate?' · '+date+' 기준':'';
 }
-function abilityFormValue(f){return !f?.ready?'평가 보류':(f.modifier>0?'+':'')+Number(num(f.modifier).toFixed(2))+' OVR';}
+function abilityFormValue(f){return !f?.ready?'평가 보류':(f.modifier>0?'+':'')+Number(num(f.modifier).toFixed(2))+' OVR'+(f.mixed?.partial?' · 부분 평가':'');}
 
 /* Local presentation preview. Authentication and published menu settings stay intact. */
 function syncMemberPreviewUI(){

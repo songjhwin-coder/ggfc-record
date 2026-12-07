@@ -13,7 +13,7 @@ function auditDailyRows(events,result,weights,cfg){
    day={date:e.date,beforeBase:{...e.beforeBase},afterBase:{...e.afterBase},formBefore:{...priorForm},formAfter:{...priorForm},down:auditZero(),slump:auditZero(),reasons:[],events:[],types:[]};days.push(day);
   }
   day.events.push(e);if(!day.types.includes(e.type))day.types.push(e.type);day.afterBase={...e.afterBase};
-  if(e.form){priorForm={modifier:e.form.modifier,ready:e.form.ready===true,reason:e.form.reason||'',level:e.form.level};day.formAfter={...priorForm};}
+  if(e.form){priorForm={modifier:e.form.modifier,ready:e.form.ready===true,reason:e.form.reason||'',level:e.form.level,partial:!!e.form.mixed?.partial};day.formAfter={...priorForm};}
   for(const step of e.steps){
    let negative=false;
    for(const k of auditAxes){const value=step.delta[k]||0;day.down[k]+=Math.min(0,value);if(value< -1e-10)negative=true;if(auditSlumpReasons.has(step.reason))day.slump[k]+=value;}
@@ -68,10 +68,18 @@ function auditFinish(core,state,cfg,checkpoint=null,form=null){
  a.reconciled=auditAxes.every(k=>Math.abs(a.beforeBase[k]+a.steps.reduce((s,x)=>s+x.delta[k],0)-base[k])<1e-8);
  delete a.cursor;auditEvents.push(a);auditCurrent=null;
 }
-function auditFormDiagnostics(player,result,cfg){
+function auditFormDiagnostics(player,result,cfg,roleGames=null){
+ if(result.form.mixed){
+  const mixed=result.form.mixed,rows=abilityKeeperFormAppearances(player,slumpAppearanceData());
+  const roles=Object.fromEntries(mixed.roles.map(role=>{
+   const games=rows.filter(g=>g.role===role.key).map(g=>g.record);
+   return [role.key,auditFormDiagnostics(player,{...result,form:role.form},cfg,games)];
+  }));
+  return {roles};
+ }
  const f=result.form,p=cfg.growthPolicy,win=Math.max(1,Math.floor(num(cfg.form.window)||5)),maxBase=Math.max(0,num(p.baselineGames)),minBase=num(p.minimumBaseline),coverage=num(p.coverage),end=f.asOf||result.careerRounds.at(-1)?.date||'';
  const finite=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0,source=slumpAppearanceData(),key=normalizePlayerMatchKey(player),position=f.position||'AL';
- const seen=new Set(),games=((position==='GR'?source.formGkByPlayer:source.formByPlayer).get(key)||[]).filter(g=>g.date>=abilityCareerStartDate()&&g.date<=end&&!seen.has(g.id)&&seen.add(g.id));
+ const seen=new Set(),games=(roleGames||(position==='GR'?source.formGkByPlayer:source.formByPlayer).get(key)||[]).filter(g=>g.date>=abilityCareerStartDate()&&g.date<=end&&!seen.has(g.id)&&seen.add(g.id));
  const recent=games.slice(-win),baseline=games.slice(Math.max(0,games.length-win-maxBase),Math.max(0,games.length-win));
  const definitions=position==='GR'?[['def','골키퍼 수비',['ga','saves','minutes']]]:[['sho','슈팅',['g','sot']],['pas','패스',['a','keyPass']],['def','수비',['defSuccess']]];
  const role=position==='GR'?{def:1}:(GGFCSlump.weights[position]||GGFCSlump.weights.AL),needed=(n,min=0)=>Math.max(min,Math.ceil(n*coverage-1e-10));
@@ -92,7 +100,7 @@ function auditFormDiagnostics(player,result,cfg){
  for(let n=0;n<=horizon;n++){if(projectedReady(hypothetical)&&(n>0||cutoffPlayed)){additionalCompleteGames=n;break;}hypothetical.push(Object.fromEntries(definitions.map(([axis])=>[axis,true])));}
  const allKeys=[...new Set(definitions.flatMap(d=>d[2]))];let completeStreak=0;for(let i=games.length-1;i>=0&&allKeys.every(k=>finite(games[i][k]));i--)completeStreak++;
  const matches=new Map(verifiedRecords().matches.map(m=>[verifiedFixtureKey(m),m])),links=teamPlayerRecordLinks().matched,extras=new Map(links.map(r=>[JSON.stringify([String(r.id),teamRecordTeamKey(r.team),normalizePlayerMatchKey(r.player)]),r]));
- const allAppearances=(source.byPlayer.get(key)||[]).filter(g=>g.date>=abilityCareerStartDate()&&g.date<=end),linkedIds=new Set(games.map(g=>g.id)),unlinked=position==='GR'?allAppearances.filter(g=>!linkedIds.has(g.id)):[];
+ const allAppearances=(source.byPlayer.get(key)||[]).filter(g=>g.date>=abilityCareerStartDate()&&g.date<=end),linkedIds=new Set(games.map(g=>g.id)),unlinked=position==='GR'&&!roleGames?allAppearances.filter(g=>!linkedIds.has(g.id)):[];
  const saveInputs=position==='GR'?new Map(playerSaveRows().filter(r=>normalizePlayerMatchKey(r.player)===key&&teamRecordValuePresent(r.saves)).map(r=>[JSON.stringify([String(r.id),teamRecordTeamKey(r.team),key]),Number(r.saves)])):new Map();
  const inspected=new Set([...recent,...baseline].map(g=>g.id)),keeper=position==='GR'?goalkeeperRecordData([...matches].filter(([id])=>inspected.has(id)).map(([,m])=>m)):{rows:[]},keeperWarnings=new Map(keeper.rows.filter(r=>r.warning).map(r=>[JSON.stringify([String(r.id),teamRecordTeamKey(r.team),normalizePlayerMatchKey(r.player)]),r]));
  const describe=(g,i,period)=>{

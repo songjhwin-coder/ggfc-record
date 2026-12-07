@@ -189,7 +189,7 @@ function slumpAppearanceData(){
  })]));
  const formByPlayer=withFormDefaults(byPlayer,['sot','keyPass','defSuccess']);
  const formGkByPlayer=withFormDefaults(gkByPlayer,['saves']);
- return slumpAppearanceCache={refs,byPlayer,gkByPlayer,formByPlayer,formGkByPlayer,issues:links.issues.length+keeper.issues.length};
+ return slumpAppearanceCache={refs,byPlayer,gkByPlayer,formByPlayer,formGkByPlayer,formEligible,keeperIssues:keeper.issues,saves,issues:links.issues.length+keeper.issues.length};
 }
 function playerSlumpTimeline(player,rounds,forms,cfg){
  const source=slumpAppearanceData(),key=normalizePlayerMatchKey(player),start=abilityCareerStartDate(),games=(source.byPlayer.get(key)||[]).filter(g=>g.date>=start),gk=(source.gkByPlayer.get(key)||[]).filter(g=>g.date>=start);
