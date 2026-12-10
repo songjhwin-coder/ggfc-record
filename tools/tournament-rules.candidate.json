@@ -1,0 +1,275 @@
+{
+  "tournaments": {
+    "v1": {
+      "events": {
+        ".read": "auth != null && auth.token.email === 'ggfc-admin@example.com' && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'password'",
+        "$eventId": {
+          ".write": "auth != null && auth.token.email === 'ggfc-admin@example.com' && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'password' && newData.exists()",
+          ".validate": "$eventId.matches(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/) && newData.hasChildren(['schemaVersion','eventId','competition','season','half','format','revision','payload','updatedBy','updatedAt','checkedLeagueRevision']) && newData.child('revision').val() === (data.child('revision').isNumber() ? data.child('revision').val() + 1 : 1) && newData.parent().parent().child('publicEvents').child($eventId).child('revision').val() === newData.child('revision').val()",
+          "schemaVersion": {
+            ".validate": "newData.val() === 1"
+          },
+          "eventId": {
+            ".validate": "newData.val() === $eventId"
+          },
+          "competition": {
+            ".validate": "newData.val() === 'CHAMPIONS'"
+          },
+          "season": {
+            ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1900 && newData.val() <= 9999"
+          },
+          "half": {
+            ".validate": "newData.val() === 'H1' || newData.val() === 'H2'"
+          },
+          "format": {
+            ".validate": "newData.val() === 'SIX_TEAM_KNOCKOUT'"
+          },
+          "revision": {
+            ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1"
+          },
+          "payload": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 8388608"
+          },
+          "updatedBy": {
+            ".validate": "newData.val() === auth.uid"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber() && newData.val() <= now && newData.val() >= now - 300000"
+          },
+          "checkedLeagueRevision": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() === root.child('ggfc/v3/meta/revision').val()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "publicEvents": {
+        ".read": true,
+        "$eventId": {
+          ".validate": "newData.hasChildren(['schemaVersion', 'eventId', 'competition', 'season', 'half', 'format', 'revision', 'seeds']) && $eventId.matches(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/) && newData.parent().parent().child('events').child($eventId).child('revision').val() === newData.child('revision').val() && newData.child('revision').val() === (root.child('ggfc/tournaments/v1/events').child($eventId).child('revision').isNumber() ? root.child('ggfc/tournaments/v1/events').child($eventId).child('revision').val() + 1 : 1)",
+          "schemaVersion": {
+            ".validate": "newData.val() === 1"
+          },
+          "eventId": {
+            ".validate": "newData.val() === $eventId"
+          },
+          "competition": {
+            ".validate": "newData.val() === 'CHAMPIONS'"
+          },
+          "season": {
+            ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1900 && newData.val() <= 9999"
+          },
+          "half": {
+            ".validate": "newData.val() === 'H1' || newData.val() === 'H2'"
+          },
+          "format": {
+            ".validate": "newData.val() === 'SIX_TEAM_KNOCKOUT'"
+          },
+          "revision": {
+            ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1"
+          },
+          "seeds": {
+            ".validate": "newData.hasChildren(['0','1','2','3','4','5'])",
+            "$index": {
+              ".validate": "$index.matches(/^[0-5]$/) && newData.hasChildren(['seed', 'team', 'bye'])",
+              "seed": {
+                ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 6"
+              },
+              "team": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80 && !newData.val().matches(/.*[@<>\\r\\n].*/)"
+              },
+              "bye": {
+                ".validate": "newData.isBoolean()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "fixtures": {
+            "$index": {
+              ".validate": "$index.matches(/^[0-4]$/) && newData.hasChildren(['matchNo', 'date', 'round', 'approved', 'sides'])",
+              "matchNo": {
+                ".validate": "newData.isString() && newData.val().matches(/^([64]R-[AB]|2R-A)$/)"
+              },
+              "date": {
+                ".validate": "newData.isString() && newData.val().matches(/^\\d{4}-\\d{2}-\\d{2}$/)"
+              },
+              "round": {
+                ".validate": "newData.isString() && newData.val().matches(/^R[642]$/)"
+              },
+              "approved": {
+                ".validate": "newData.isBoolean()"
+              },
+              "sides": {
+                ".validate": "newData.hasChildren(['home','away'])",
+                "$side": {
+                  ".validate": "newData.hasChildren(['team', 'opponent', 'forfeit']) && ($side === 'home' || $side === 'away') && (newData.parent().parent().child('approved').val() === true || (!newData.hasChild('goals') && !newData.hasChild('assists') && !newData.hasChild('fouls') && !newData.hasChild('mom') && !newData.hasChild('lineup') && !newData.hasChild('keepers') && !newData.hasChild('keeperInvalid') && !newData.hasChild('videos') && !newData.hasChild('zero')))",
+                  "team": {
+                    ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80 && !newData.val().matches(/.*[@<>\\r\\n].*/)"
+                  },
+                  "opponent": {
+                    ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80 && !newData.val().matches(/.*[@<>\\r\\n].*/)"
+                  },
+                  "score": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 9007199254740991"
+                  },
+                  "against": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 9007199254740991"
+                  },
+                  "penaltyScore": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 9007199254740991"
+                  },
+                  "extraFouls": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 9007199254740991"
+                  },
+                  "pointDeduction": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 9007199254740991"
+                  },
+                  "seed": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 6"
+                  },
+                  "bye": {
+                    ".validate": "newData.isBoolean()"
+                  },
+                  "nextMatchNo": {
+                    ".validate": "newData.isString() && newData.val().matches(/^([64]R-[AB]|2R-A)$/)"
+                  },
+                  "forfeit": {
+                    ".validate": "newData.isString() && newData.val().matches(/^(Y|N|UNKNOWN)$/)"
+                  },
+                  "goals": {
+                    "$index": {
+                      ".validate": "$index.matches(/^(0|[1-9][0-9]{0,3})$/) && newData.hasChildren(['count', 'kind'])",
+                      "player": {
+                        ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80 && !newData.val().matches(/.*[@<>\\r\\n].*/)"
+                      },
+                      "count": {
+                        ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 9007199254740991"
+                      },
+                      "kind": {
+                        ".validate": "newData.isString() && newData.val().matches(/^(PLAYER|OWN_GOAL|BENEFIT|BENEFIT_GOAL|UNATTRIBUTED)$/)"
+                      },
+                      "$other": {
+                        ".validate": false
+                      }
+                    }
+                  },
+                  "assists": {
+                    "$index": {
+                      ".validate": "$index.matches(/^(0|[1-9][0-9]{0,3})$/) && newData.hasChildren(['count', 'kind'])",
+                      "player": {
+                        ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80 && !newData.val().matches(/.*[@<>\\r\\n].*/)"
+                      },
+                      "count": {
+                        ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 9007199254740991"
+                      },
+                      "kind": {
+                        ".validate": "newData.isString() && newData.val().matches(/^(PLAYER|OWN_GOAL|BENEFIT|BENEFIT_GOAL|UNATTRIBUTED)$/)"
+                      },
+                      "$other": {
+                        ".validate": false
+                      }
+                    }
+                  },
+                  "fouls": {
+                    "$index": {
+                      ".validate": "$index.matches(/^(0|[1-9][0-9]{0,3})$/) && newData.hasChildren(['count', 'kind'])",
+                      "player": {
+                        ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80 && !newData.val().matches(/.*[@<>\\r\\n].*/)"
+                      },
+                      "count": {
+                        ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 9007199254740991"
+                      },
+                      "kind": {
+                        ".validate": "newData.isString() && newData.val().matches(/^(PLAYER|OWN_GOAL|BENEFIT|BENEFIT_GOAL|UNATTRIBUTED)$/)"
+                      },
+                      "$other": {
+                        ".validate": false
+                      }
+                    }
+                  },
+                  "mom": {
+                    "$index": {
+                      ".validate": "$index.matches(/^(0|[1-9][0-9]{0,3})$/) && newData.hasChildren(['count', 'kind'])",
+                      "player": {
+                        ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80 && !newData.val().matches(/.*[@<>\\r\\n].*/)"
+                      },
+                      "count": {
+                        ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 9007199254740991"
+                      },
+                      "kind": {
+                        ".validate": "newData.isString() && newData.val().matches(/^(PLAYER|OWN_GOAL|BENEFIT|BENEFIT_GOAL|UNATTRIBUTED)$/)"
+                      },
+                      "$other": {
+                        ".validate": false
+                      }
+                    }
+                  },
+                  "zero": {
+                    "goals": {
+                      ".validate": "newData.val() === true"
+                    },
+                    "assists": {
+                      ".validate": "newData.val() === true"
+                    },
+                    "fouls": {
+                      ".validate": "newData.val() === true"
+                    },
+                    "mom": {
+                      ".validate": "newData.val() === true"
+                    },
+                    "$other": {
+                      ".validate": false
+                    }
+                  },
+                  "lineup": {
+                    "$index": {
+                      ".validate": "$index.matches(/^([0-9]|1[0-3])$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 80 && !newData.val().matches(/.*[@<>\\r\\n].*/)"
+                    }
+                  },
+                  "keepers": {
+                    "$index": {
+                      ".validate": "$index.matches(/^([0-9]|1[0-3])$/) && newData.hasChildren(['name', 'conceded', 'minutes'])",
+                      "name": {
+                        ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80 && !newData.val().matches(/.*[@<>\\r\\n].*/)"
+                      },
+                      "conceded": {
+                        ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 9007199254740991"
+                      },
+                      "minutes": {
+                        ".validate": "newData.isNumber() && newData.val() > 0"
+                      },
+                      "$other": {
+                        ".validate": false
+                      }
+                    }
+                  },
+                  "keeperInvalid": {
+                    ".validate": "newData.val() === true"
+                  },
+                  "videos": {
+                    "$index": {
+                      ".validate": "$index.matches(/^([0-9]|1[0-3])$/) && newData.isString() && newData.val().matches(/^https:\\/\\/youtu[.]be\\/[-_A-Za-z0-9]{1,32}$/)"
+                    }
+                  },
+                  "$other": {
+                    ".validate": false
+                  }
+                }
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          },
+          ".write": "auth != null && auth.token.email === 'ggfc-admin@example.com' && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'password' && newData.exists()"
+        }
+      }
+    }
+  }
+}

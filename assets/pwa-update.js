@@ -4,14 +4,14 @@
   if(window.GGFCPWA)return;
   const byId=id=>document.getElementById(id),root=new URL('./',document.baseURI);
   const marker='ggfc-pwa-updating:'+root.pathname;
-  let registration=null,promptEvent=null,applying=false,checking=false,lastCheck=0;
+  let registration=null,promptEvent=null,applying=null,checking=false,lastCheck=0;
   const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
   const message=text=>{byId('pwaStatus').textContent=text;};
   const busy=()=>typeof GGFC!=='undefined'&&(GGFC.pending||GGFC.editing)||
     typeof dashboardExportBusy!=='undefined'&&dashboardExportBusy||typeof squadExportBusy!=='undefined'&&squadExportBusy||
     !!document.querySelector('.mask.on,#playerCardMask.on,dialog[open]');
   function notify(){
-    if(!registration?.waiting||!navigator.serviceWorker.controller)return;
+    if(!registration?.waiting||!registration.active)return;
     byId('pwaUpdateText').textContent='GGFC 새 버전이 있습니다.';
     byId('pwaUpdate').hidden=false;
     message('새 버전 준비 완료 · 업데이트를 선택해 주세요.');
@@ -29,7 +29,7 @@
     if(!registration?.waiting){await check(true);return;}
     // Activation is explicit, and only the requesting tab may reload.
     const worker=registration.waiting;
-    applying=true;byId('pwaApply').disabled=true;
+    applying=worker;byId('pwaApply').disabled=true;
     try{
       const ready=await rpc(worker,'CAN_ACTIVATE');
       if(!ready.ok)throw Error(ready.reason);
@@ -37,11 +37,9 @@
       try{sessionStorage.setItem(marker,String(Date.now()));}catch(e){}
       const result=await rpc(worker,'ACTIVATE_UPDATE');
       if(!result.ok)throw Error(result.reason);
-      // controllerchange normally handles it. Activated state covers first-install edge cases.
-      const reload=()=>{if(worker.state==='activated'&&applying&&!busy()){applying=false;location.reload();}};
-      worker.addEventListener('statechange',reload);reload();
+      finishUpdate();
     }catch(e){
-      applying=false;byId('pwaApply').disabled=false;message(e.message);
+      applying=null;byId('pwaApply').disabled=false;message(e.message);
       byId('pwaUpdateText').textContent=e.message;
       try{sessionStorage.removeItem(marker);}catch(ignore){}
     }
@@ -64,7 +62,7 @@
     if(!worker)return;
     worker.addEventListener('statechange',()=>{
       if(worker.state==='installed'){
-        if(navigator.serviceWorker.controller)notify();
+        if(registration?.active)notify();
         else message('앱 저장 완료 · 다음 접속부터 빠르게 열립니다.');
       }
       if(worker.state==='redundant')message('새 버전 파일이 아직 준비되지 않았습니다. 현재 버전을 유지합니다.');
@@ -93,12 +91,18 @@
   byId('pwaCheck').onclick=()=>check(true);
   byId('pwaApply').onclick=apply;
   byId('pwaLater').onclick=()=>{byId('pwaUpdate').hidden=true;message('새 버전 준비 완료 · 앱 업데이트 확인에서 다시 열 수 있습니다.');};
+  function finishUpdate(){
+    if(!applying||navigator.serviceWorker.controller!==applying)return;
+    applying=null;
+    if(busy()){
+      byId('pwaApply').disabled=false;
+      message('작업 완료 후 앱을 다시 열면 새 버전이 적용됩니다.');
+      return;
+    }
+    location.reload();
+  }
   if('serviceWorker' in navigator){
-    navigator.serviceWorker.addEventListener('controllerchange',()=>{
-      if(!applying)return;
-      if(busy()){applying=false;byId('pwaApply').disabled=false;message('작업 완료 후 앱을 다시 열면 새 버전이 적용됩니다.');return;}
-      applying=false;location.reload();
-    });
+    navigator.serviceWorker.addEventListener('controllerchange',finishUpdate);
   }
   try{const stamp=Number(sessionStorage.getItem(marker));if(stamp&&Date.now()-stamp<300000)message('업데이트 완료 · GGFC '+(window.GGFC_VERSION||''));sessionStorage.removeItem(marker);}catch(e){}
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check();});

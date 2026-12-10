@@ -1144,24 +1144,130 @@ function applyWorkbookSheets(sheets){
     return [...groups.keys()].map(k=>LABEL[k]||k);
   } catch(e){DB=previous;throw e;}
 }
+const tournamentStorage=GGFCTournamentStorage.create({connection:()=>GGFC.tournamentStorageContext(),engine:GGFCTournamentEngine,
+  keeperEntries:GGFCTournamentStats.keeperEntries,youtubeUrls:raw=>matchYoutubeUrls({youtubeUrls:raw})});
+const tournamentViews=GGFCTournamentUI.create({
+  load:()=>tournamentStorage.loadTournamentEvents(),engine:GGFCTournamentEngine,
+  canReview:()=>GGFC.authorized&&!memberPreviewActive,
+  teamLogo:teamLogo,teamLabel:teamDisplayName,youtubeUrls:urls=>matchYoutubeUrls({youtubeUrls:urls}),
+  currentView:()=>activeView,navigate:openMenuFromNavigation,canNavigate:menuViewAllowed,
+  exports:{
+    sizes:GGFCTournamentExport.sizes,
+    canCombine:()=>admin && GGFC.authorized && !memberPreviewActive,
+    async save(kind,model,events,size){
+      if(kind==='png'){
+        const brandLogo=document.querySelector('[data-card-center-src]')?.dataset.cardCenterSrc;
+        const result=await GGFCTournamentExport.renderPoster(model,size,{teamLogo,teamLabel:teamDisplayName,brandLogo});
+        const suffix=size==='1600x1600'?'':'_'+size;
+        downloadBlob('GGFC_'+model.event.eventId+'_MATCH_RESULTS'+suffix+'.png',result.blob);
+        return result.width+' × '+result.height+' PNG 다운로드'+(result.missingLogos?' · 엠블럼 대체 표시 '+result.missingLogos+'개':'');
+      }
+      const combined=kind==='combined';
+      const originals=admin&&GGFC.authorized&&!memberPreviewActive;
+      if(combined&&!originals)throw new Error('관리자 모드에서 통합 Excel을 저장할 수 있습니다.');
+      const selected=combined?events:[model.event];
+      const exportEvents=originals?await Promise.all(selected.map(async event=>{
+        const full=await tournamentStorage.loadTournamentEvent(event.eventId);
+        if(!full||full.revision!==event.revision)throw new Error('대회 기록이 변경됐습니다. 새로고침 후 내려받아 주세요.');
+        return full;
+      })):selected;
+      const sheet=GGFCTournamentExport.exportTournamentSheet(exportEvents,GGFCTournamentDb.headers);
+      const workbook=combined?[...buildRecordXlsx(),sheet]:[sheet];
+      downloadBlob(combined?'GGFC_통합_챔스_'+ymd(new Date())+'.xlsx':'GGFC_'+model.event.eventId+'_챔스.xlsx',buildXlsx(workbook));
+      return 'Excel 다운로드 · 재가져오기 시 경기 완료 승인 필요';
+    }
+  }
+});
+function prepareTournamentLeagueImport(sheets){
+  const before=DB, source=JSON.stringify(before), revision=GGFC.publicCounterContext().revision;
+  const counts=data=>Object.fromEntries(['matches','attendance','goals'].map(key=>[key,data[key].length]));
+  try{
+    applyWorkbookSheets(sheets);
+    GGFCTournamentUpload.validateLegacyReplacement(before,DB,tournamentCompName);
+    const candidate=DB;
+    const verifyPreview=(checkPending=true)=>{
+      if(!GGFC.canEdit()||(checkPending&&GGFC.pending))throw new Error('관리자 인증과 기존 공유 저장 상태를 확인해 주세요.');
+      if(DB!==before||JSON.stringify(DB)!==source||GGFC.publicCounterContext().revision!==revision){
+        throw Object.assign(new Error('검토 중 기존 기록이 변경됐습니다. 파일을 다시 열어 주세요.'),{code:'LEAGUE_CONFLICT'});
+      }
+      GGFCTournamentUpload.validateLegacyReplacement(DB,candidate,tournamentCompName);
+    };
+    let previewLeague;
+    return {before:counts(before),after:counts(candidate),measure(selections){
+      verifyPreview(false);
+      const plan=tournamentStorage.planMixedBatch(selections,revision);
+      previewLeague??=GGFC.prepareMixedLeague(candidate,revision);
+      return GGFCTournamentStorage.assembleMixedUpdate(previewLeague,plan);
+    },commit:async(selections)=>{
+      verifyPreview();
+      for(const {event} of selections)verifyTournamentOverlap(candidate,event);
+      const batch=await tournamentStorage.prepareMixedBatch(selections,revision);
+      verifyPreview();
+      const saved=await GGFC.commitMixedImport(candidate,batch);
+      tournamentViews.invalidateEvents();
+      return saved;
+    }};
+  }catch(error){
+    return {error:error.message};
+  }finally{
+    DB=before;
+    invalidateVerifiedRecords();
+  }
+}
+function verifyTournamentOverlap(database,event){
+  const overlaps=GGFCTournamentUpload.findLegacyCollisions(database,event,tournamentCompName);
+  if(overlaps.length)throw Object.assign(new Error('기존 챔스 기록과 겹치는 대진: '+overlaps.map(row=>row.fixtureId).join(', ')+'. 이관 여부를 확인해 주세요.'),{code:'LEGACY_TOURNAMENT_CONFLICT'});
+}
+function reviewTournamentWorkbook(workbook){
+  const legacy=workbook.legacySheets.length?prepareTournamentLeagueImport(workbook.legacySheets):null;
+  const guard=event=>verifyTournamentOverlap(DB,event);
+  return GGFCTournamentUpload.open(workbook,{store:tournamentStorage,storage:GGFCTournamentStorage,
+    legacy,guard,enabled:GGFC.tournamentStorageContext().enabled});
+}
 async function importXlsx(buf){
   const zip=await unzip(buf), get=n=>zip[n]||zip[n.replace(/^\//,'')];
   const wb=xml(get('xl/workbook.xml')), rels=xml(get('xl/_rels/workbook.xml.rels'));
   const relMap={}; [...rels.getElementsByTagNameNS('*','Relationship')].forEach(r=>relMap[r.getAttribute('Id')]=r.getAttribute('Target'));
   const ss=get('xl/sharedStrings.xml'), shared=ss?[...xml(ss).getElementsByTagNameNS('*','si')].map(x=>x.textContent):[];
-  const st=get('xl/styles.xml'), styles=dateStyleSet(st?xml(st):null), sheets=[];
+  const st=get('xl/styles.xml'), styles=dateStyleSet(st?xml(st):null), sheets=[], tournamentSheets=[];
+  const date1904=/^(1|true)$/i.test(wb.getElementsByTagNameNS('*','workbookPr')[0]?.getAttribute('date1904')||'');
   for(const sh of [...wb.getElementsByTagNameNS('*','sheet')]){
+    const name=sh.getAttribute('name');
     const rid=sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
     let target=(relMap[rid]||'').replace(/^\//,''); if(!target.startsWith('xl/'))target='xl/'+target;
-    const f=get(target);if(!f)continue;
+    const f=get(target);
+    if(!f){
+      if(GGFCTournamentDb.isTournamentSheet(name))throw new Error('챔스 시트를 읽을 수 없습니다.');
+      continue;
+    }
     const dir=target.slice(0,target.lastIndexOf('/')+1), file=target.slice(target.lastIndexOf('/')+1);
     const rf=get(dir+'_rels/'+file+'.rels'), links={}, linkRels={};
     if(rf)[...xml(rf).getElementsByTagNameNS('*','Relationship')].forEach(r=>{if(r.getAttribute('TargetMode')==='External')linkRels[r.getAttribute('Id')]=r.getAttribute('Target');});
     const doc=xml(f);
     [...doc.getElementsByTagNameNS('*','hyperlink')].forEach(h=>{const id=h.getAttribute('r:id')||h.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');if(linkRels[id])links[h.getAttribute('ref')]=linkRels[id];});
-    const rawRows=sheetRows(doc,shared,styles,links),objs=rowsToObjects(rawRows);
+    const namedTournament=GGFCTournamentDb.isTournamentSheet(name);
+    const rawRows=sheetRows(doc,shared,namedTournament?null:styles,links);
     const headers=rawRows[Math.max(0,workbookHeaderRowIndex(rawRows))]||[];
-    const kind=detectKind(sh.getAttribute('name'),objs.length?Object.keys(objs[0]):headers);
+    if(namedTournament||GGFCTournamentDb.isTournamentSheet(name,headers)){
+      const values=namedTournament?rawRows:sheetRows(doc,shared,null,links);
+      const rows=[...doc.getElementsByTagNameNS('*','row')].map((row,index)=>({
+        rowNumber:Number(row.getAttribute('r'))||index+1,
+        cells:values[index],
+        originalCells:[...row.getElementsByTagNameNS('*','c')].map(cell=>{
+          const ref=cell.getAttribute('r');
+          return {
+            ref,type:cell.getAttribute('t'),style:cell.getAttribute('s'),
+            value:(cell.getElementsByTagNameNS('*','v')[0]||cell.getElementsByTagNameNS('*','is')[0])?.textContent??null,
+            formula:cell.getElementsByTagNameNS('*','f')[0]?.textContent??null,
+            hyperlink:links[ref]||null
+          };
+        })
+      }));
+      tournamentSheets.push({name,rows,date1904});
+      continue;
+    }
+    const objs=rowsToObjects(rawRows);
+    const kind=detectKind(name,objs.length?Object.keys(objs[0]):headers);
     const award=Object.hasOwn(AT_AWARD_SHEETS,kind);
     if(!objs.length&&!award&&!['allTime','leadership','championships'].includes(kind))continue;
     if(award)validateAllTimeAwardHeaders(kind,headers);
@@ -1170,7 +1276,22 @@ async function importXlsx(buf){
     if(kind==='championships')window.GGFCManagers.validateHeaders(headers);
     if(kind)sheets.push({kind,objs});
   }
-  return applyWorkbookSheets(sheets);
+  if(tournamentSheets.length){
+    const workbookPlayers=sheets.filter(s=>s.kind==='roster'||s.kind==='rosterDraft')
+      .flatMap(s=>s.objs.map(row=>pick(row,'선수','선수명','이름','성명'))).filter(Boolean);
+    const registeredPlayers=workbookPlayers.length?workbookPlayers:DB.roster.map(row=>row.player).filter(Boolean);
+    return {tournaments:tournamentSheets.map(sheet=>GGFCTournamentDb.parseTournamentSheet(sheet,{parseScorers,registeredPlayers})),legacySheets:sheets};
+  }
+  const previous=DB;
+  const result=applyWorkbookSheets(sheets);
+  try{
+    GGFCTournamentUpload.validateLegacyReplacement(previous,DB,tournamentCompName);
+    return result;
+  }catch(error){
+    DB=previous;
+    invalidateVerifiedRecords();
+    throw error;
+  }
 }
 
 function importCsvFile(text){
@@ -7286,8 +7407,11 @@ function renderAbilityAudit(){
 }
 
 function renderMenuContent(next){
+  if(tournamentViews.render(next))return;
   const renderers={home:()=>window.GGFCHome.render(),manager:()=>window.GGFCManagers.render(),thumbnail:()=>window.GGFCThumbnail?.render(),abilityaudit:renderAbilityAudit,photos:renderPlayerPhotoManager,cardsettings:renderCardSettings,screensettings:renderScreenSettings,interleague:renderInterleagueStats,menus:renderMenuManagement,closed:renderMenusClosed,goalkeeper:renderGoalkeeperRanking,leadership:renderLeadership,alltime:renderAllTimeRecords,maker:renderTeamBalance,tactics:renderTeamTactics,best5:renderBest5,insights:renderInsights,dash:renderDash,team:renderTeam,squad:renderTeamSquad,player:renderPlayer,ability:renderAbility,chem:renderChem,data:renderData,rep:renderRepresentativeAdminView,abilitycfg:renderAbilityConfig,abilityguide:renderAbilityGuide,soccerbeeroster:renderSoccerBeeMeasurementRoster,counterreviews:()=>window.GGFCSharedRecordStatus?.render()};
-  return withRenderCalculationCache(renderers[next]);
+  const result=withRenderCalculationCache(renderers[next]);
+  tournamentViews.annotate(next);
+  return result;
 }
 // Recheck calculation inputs on every render, including edits made in place.
 // Store only bounded, cloned derived results; never write cached results to the DB.
@@ -7387,7 +7511,11 @@ function renderAll(){
   mobilePageSwipe?.invalidate();
   invalidateVerifiedRecords();recordCalculationNotice();
   const cs=compList();if(comp!=='ALL'&&!cs.includes(comp))comp='ALL';
-  $('#compFilter').innerHTML='<option value="ALL">전체 대회</option>'+cs.map(c=>'<option'+(c===comp?' selected':'')+'>'+esc(c)+'</option>').join('');
+  const champions=GGFCCompetitionTheme;
+  $('#compFilter').innerHTML='<option value="ALL">전체 대회</option>'+
+    cs.map(c=>'<option value="'+esc(c)+'">'+esc(c==='챔피언스리그'?c+' · 기존 기록':c)+'</option>').join('')+
+    '<option value="'+champions.option+'">챔피언스리그</option>';
+  $('#compFilter').value=champions.active?champions.option:comp;
   window.GGFCMusic?.configure(DB.settings?.backgroundMusic,DB.settings?.audioVolumes);
   renderDisplaySettings();renderActiveView(activeView);
   if(desktopSidebarOpen())syncRecordValidationAlert();
@@ -7437,7 +7565,18 @@ window.addEventListener('hashchange',()=>{
   const id=location.hash.slice(1);
   if(id!==activeView)goTab(id,{interactive:true});
 });
-$("#compFilter").onchange = e=>{ comp=e.target.value; dashDate=""; renderAll(); };
+$("#compFilter").onchange = e=>{
+  const chosen=e.target.value, theme=GGFCCompetitionTheme;
+  const wasChampions=theme.active, champions=chosen===theme.option;
+  theme.set(champions);
+  tournamentViews.enable(champions);
+  if(champions||(wasChampions&&chosen===comp)){
+    mobilePageSwipe?.invalidate();
+    renderActiveView(activeView);
+    return;
+  }
+  comp=chosen;dashDate="";renderAll();
+};
 $("#prevM").onclick=()=>{ calRef=new Date(calRef.getFullYear(),calRef.getMonth()-1,1); renderCal(); };
 $("#nextM").onclick=()=>{ calRef=new Date(calRef.getFullYear(),calRef.getMonth()+1,1); renderCal(); };
 $("#todayBtn").onclick=()=>{ calRef=new Date(); renderCal(); };
@@ -8047,6 +8186,10 @@ $("#filepick").onchange=async e=>{
       msg="JSON 데이터를 불러왔습니다.";
     } else if(/\.xlsx$/i.test(f.name)){
       const done = await importXlsx(await f.arrayBuffer());
+      if(done.tournaments){
+        await reviewTournamentWorkbook(done);
+        return;
+      }
       msg="엑셀 반영 완료 — "+done.join(" · ")+" 시트";
     } else {
       msg=importCsvFile(await f.text());

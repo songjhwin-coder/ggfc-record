@@ -48,11 +48,12 @@ brand_sources={'assets/ggfc-gold-mark.png','icons/ggfc-crest-512.png','icons/ggf
 for folder in ['assets','icons']:
  for p in sorted((root/folder).rglob('*')):
   name=p.relative_to(root).as_posix()
-  if p.suffix in ['.js','.css','.svg','.woff','.png'] and name not in brand_sources:urls.setdefault(name,name)
+  if p.suffix in ['.js','.css','.svg','.woff','.woff2','.png'] and name not in brand_sources:urls.setdefault(name,name)
 urls[theme_mark]=theme_ref
 for name in ['index.html','mobile.html','install.html','offline.html','manifest.webmanifest','app-version.json']:urls[name]=name
 lazy_names={'assets/ggfc-ability-audit.js','assets/ggfc-ability-audit.css','assets/ggfc-ability-audit-worker.js'}
 lazy_names.update(p.relative_to(root).as_posix() for p in (root/'assets/ggfc-award-photos').glob('*.png'))
+lazy_names.update(name for name in urls if name.startswith('assets/fonts/') and name.endswith('.woff2'))
 assets=[{'url':url,'sha256':digest(root/name)} for name,url in sorted(urls.items()) if name not in lazy_names]
 lazy_assets=[{'url':url,'sha256':digest(root/name)} for name,url in sorted(urls.items()) if name in lazy_names]
 body=(root/'tools/service-worker.template.js').read_text()

@@ -61,7 +61,9 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
  // Retain at most one prior verified release for late requests from an already open tab.
  const keep=(await appClients()).length?older.at(-1):null;
  for(const key of older)if(key!==keep)await caches.delete(key);
- // No clients.claim(): unrelated or older pages are not captured without navigation.
+ // Claim after verified installation so the first page can reload from cache.
+ // Updates still wait for the browser lifecycle or the explicit single-window approval.
+ await self.clients.claim();
 })()));
 async function refreshConfig(){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3000);

@@ -6,6 +6,7 @@ const GGFC = (() => {
   let database=null,auth=null,dataRef=null,readTimer=null,saveTimer=null,editLease=false;
   let started=false,connectionPromise=null,lastSnapshotText=null,cacheSavedAt=null,cacheWarning='';
   let initialLoadPending=true;
+  let recordCacheDB=null,cacheWrite=0;
   let appearanceConflict=false;
   const CACHE_VERSION=2,CACHE_MAX_AGE=180*86400000;
   const hasSettingsDraft=()=>!!((typeof GGFCPlayerPhotos!=='undefined'&&GGFCPlayerPhotos.dirty)||window.GGFCStartup?.dirty||window.GGFCMusicSettings?.dirty||window.GGFCStadiumTheme?.dirty||window.GGFCAppearance?.dirty||window.GGFCSoccerBeeRoster?.dirty||window.GGFCMatchRecords?.cloudEditing||(typeof squadAppearanceDirty!=='undefined'&&squadAppearanceDirty)||(typeof menuSettingsDirty!=='undefined'&&menuSettingsDirty)||(typeof careerFrameSettingsDirty!=='undefined'&&careerFrameSettingsDirty)||(typeof analysisStartSettingsDirty!=='undefined'&&analysisStartSettingsDirty)||(typeof cardDesignSettingsDirty!=='undefined'&&cardDesignSettingsDirty));
@@ -422,44 +423,86 @@ const GGFC = (() => {
     }
     window.addEventListener('beforeunload',e=>{if(passwordBusy||state.dirty||state.saving||editLease||hasSettingsDraft()||window.GGFCMatchRecords?.dirty||window.GGFCThumbnail?.dirty||window.GGFCOperator?.pending){e.preventDefault();e.returnValue='';}});
   }
+  function openRecordCache(){
+    if(!recordCacheDB)recordCacheDB=new Promise((resolve,reject)=>{
+      const request=indexedDB.open('ggfc-record-cache',1);
+      request.onupgradeneeded=()=>request.result.createObjectStore('snapshots');
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error);
+      request.onblocked=()=>reject(new Error('기기 저장소가 사용 중입니다.'));
+    }).catch(error=>{recordCacheDB=null;throw error;});
+    return recordCacheDB;
+  }
+  async function recordCache(mode,key,item){
+    const db=await openRecordCache();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction('snapshots',mode),store=tx.objectStore('snapshots');
+      const request=mode==='readonly'?store.get(key):store.put(item,key);
+      tx.oncomplete=()=>resolve(request.result);
+      tx.onabort=()=>reject(tx.error);
+    });
+  }
   function cacheSnapshot(raw){
     const savedAt=Date.now();
+    const key=cacheKey(), write=++cacheWrite;
+    const item={cacheVersion:CACHE_VERSION,savedAt,appVersion:window.GGFC_VERSION||'3.25.40',snapshot:raw};
     try{
-      localStorage.setItem(cacheKey(),JSON.stringify({cacheVersion:CACHE_VERSION,savedAt,appVersion:window.GGFC_VERSION||'3.25.40',snapshot:raw}));
+      localStorage.setItem(key,JSON.stringify(item));
       cacheSavedAt=savedAt;cacheWarning='';
-    }catch(e){cacheWarning='기기 저장공간 부족 또는 저장 제한 · 현재 기록은 정상 표시';}
+    }catch(e){
+      let previous;
+      try{previous=localStorage.getItem(key);}catch(ignore){}
+      cacheWarning='기기 저장공간 부족 또는 저장 제한 · 현재 기록은 정상 표시';
+      recordCache('readwrite',key,item).then(()=>{
+        if(write!==cacheWrite)return;
+        // Keep the previous entry until the fallback commits, and preserve writes from other tabs.
+        try{if(localStorage.getItem(key)===previous)localStorage.removeItem(key);}catch(ignore){}
+        cacheSavedAt=savedAt;cacheWarning='';refreshUI();
+      }).catch(()=>{});
+    }
   }
   function validEnvelope(raw){
     return raw===null||(safeObject(raw)&&['records','players','settings','meta'].some(k=>own(raw,k))&&
       (raw.records==null||safeObject(raw.records))&&(raw.players==null||safeObject(raw.players))&&
       (raw.meta==null||safeObject(raw.meta)));
   }
-  function showCachedSnapshot(){
+  function applyCachedRecord(item){
+    let raw=item;
+    if(safeObject(item)&&own(item,'cacheVersion')){
+      if(item.cacheVersion!==CACHE_VERSION||!Number.isFinite(item.savedAt)||item.savedAt<=0||item.savedAt>Date.now()+86400000||Date.now()-item.savedAt>CACHE_MAX_AGE||!own(item,'snapshot'))throw Error('캐시 형식 또는 보관기간');
+      raw=item.snapshot;
+    }
+    if(!validEnvelope(raw))throw Error('캐시 구조');
+    // Use the same complete validation for either browser store before replacing the displayed data.
+    merge(raw);
+    cacheSavedAt=item?.savedAt||null;
+    const error=state.error;
+    applySnapshot(raw,true,true);
+    state.error=error;
+  }
+  async function showCachedSnapshot(){
+    const key=cacheKey();
     try{
-      const saved=localStorage.getItem(cacheKey());if(!saved)return;
-      const item=JSON.parse(saved);let raw=item;
-      if(safeObject(item)&&own(item,'cacheVersion')){
-        if(item.cacheVersion!==CACHE_VERSION||!Number.isFinite(item.savedAt)||item.savedAt<=0||item.savedAt>Date.now()+86400000||Date.now()-item.savedAt>CACHE_MAX_AGE||!own(item,'snapshot'))throw Error('캐시 형식 또는 보관기간');
-        raw=item.snapshot;cacheSavedAt=item.savedAt;
-      }
-      if(!validEnvelope(raw))throw Error('캐시 구조');
-      // Full schema validation precedes DB replacement. Legacy raw snapshots migrate on server refresh.
-      merge(raw);
-      applySnapshot(raw,true,true);
+      const saved=localStorage.getItem(key);
+      if(saved){applyCachedRecord(JSON.parse(saved));return;}
     }catch(e){
-      try{localStorage.removeItem(cacheKey());}catch(ignore){}
+      try{localStorage.removeItem(key);}catch(ignore){}
+      cacheWarning='저장된 기록을 확인할 수 없어 서버에서 다시 받습니다.';
+    }
+    try{
+      const item=await recordCache('readonly',key);
+      if(item!==undefined&&!state.ready)applyCachedRecord(item);
+    }catch(e){
       cacheWarning='저장된 기록을 확인할 수 없어 서버에서 다시 받습니다.';
     }
   }
-  function finishInitialLoad(useCache=false){
+  async function finishInitialLoad(useCache=false){
     if(!initialLoadPending)return;
     initialLoadPending=false;
     clearTimeout(readTimer);
     try{
       if(useCache&&!state.ready){
-        const error=state.error;
-        showCachedSnapshot();
-        state.error=error;
+        await showCachedSnapshot();
         refreshUI();
       }
     }finally{
@@ -570,7 +613,56 @@ const GGFC = (() => {
     const records=Number(state.latest?.meta?.revision)===state.revision?state.latest?.records:null;
     return {ref:database?database.ref('ggfc/teamCounterRecords/v1'):null,revision:state.revision,records,ready:!!records&&state.ready&&state.serverSeen&&state.connected&&!state.dirty&&!state.saving&&!state.conflict&&!state.error&&navigator.onLine!==false};
   }
-  return {publicCounterContext,matchCounterDefaults,get recordStatus(){
+  let mixedImportPending=false;
+  function tournamentStorageContext(){
+    const enabled=window.GGFC_CONFIG?.tournamentStorageEnabled===true;
+    return {enabled,ref:enabled&&database?database.ref(GGFCTournamentStorage.path):null,
+      publicRef:enabled&&database?database.ref(GGFCTournamentStorage.publicPath):null,
+      update:enabled&&database?values=>database.ref().update(values):null,
+      online:!mixedImportPending&&state.connected&&navigator.onLine!==false,canWrite:canEdit()&&!state.dirty&&!state.saving,
+      uid:state.user?.uid,leagueRevision:state.revision,timestamp:window.firebase?.database?.ServerValue?.TIMESTAMP};
+  }
+  function prepareMixedLeague(candidate,expected){
+    const approved=tournamentStorageContext();
+    if(!approved.uid||state.revision!==expected||state.latest?.meta?.revision!==expected){
+      throw Object.assign(new Error('검토 중 공유 리그 기록이 변경됐습니다. 파일을 다시 열어 주세요.'),{code:'LEAGUE_CONFLICT'});
+    }
+    const league=split(candidate,expected+1,approved.uid,approved.timestamp);
+    if(state.latest.adminLog)league.adminLog=state.latest.adminLog;
+    if(new TextEncoder().encode(JSON.stringify(league)).length>8*1024*1024){
+      throw new Error('리그 기록 크기가 8 MiB를 넘습니다. 사진은 이미지 URL로 등록해 주세요.');
+    }
+    return league;
+  }
+  async function commitMixedImport(candidate,batch){
+    const approved=tournamentStorageContext();
+    if(!approved.enabled||!approved.online||!approved.canWrite||state.busy||editLease||hasSettingsDraft()||
+       window.GGFCThumbnail?.dirty||window.GGFCOperator?.pending){
+      throw new Error('관리자 권한과 서버 연결, 미저장 변경을 확인해 주세요.');
+    }
+    const expected=batch.leagueRevision, uid=approved.uid;
+    if(!uid||uid!==batch.uid||state.revision!==expected||state.latest?.meta?.revision!==expected){
+      throw Object.assign(new Error('검토 중 공유 리그 기록이 변경됐습니다. 파일을 다시 열어 주세요.'),{code:'LEAGUE_CONFLICT'});
+    }
+    const {updates,valid}=GGFCTournamentStorage.assembleMixedUpdate(prepareMixedLeague(candidate,expected),batch);
+    if(!valid)throw Object.assign(new Error('통합 저장 용량이 15 MiB를 넘습니다.'),{code:'MIXED_TOO_LARGE'});
+    mixedImportPending=true;state.saving=true;refreshUI();
+    try{
+      // Firebase validates every child revision and applies all paths or rejects the entire update.
+      await database.ref().update(updates);
+    }catch(error){
+      if(/permission/i.test(String(error.code||''))){
+        throw Object.assign(new Error('통합 저장이 거부됐습니다. 권한 또는 최신 저장 버전을 확인한 뒤 파일을 다시 열어 주세요.'),{code:'MIXED_REJECTED'});
+      }
+      throw error;
+    }finally{
+      mixedImportPending=false;state.saving=false;refreshUI();
+    }
+    // Ignore the SDK's optimistic event while the update is pending. Apply the server-confirmed revision here.
+    if(Number(state.latest?.meta?.revision)>expected)receive(state.latest);
+    return {message:'정규리그와 챔스 통합 저장 완료'};
+  }
+  return {commitMixedImport,prepareMixedLeague,tournamentStorageContext,publicCounterContext,matchCounterDefaults,get recordStatus(){
     const offline=navigator.onLine===false;
     if(state.ready)return offline||state.error||!state.connected||!state.serverSeen?'cached':'ready';
     return offline?'offline':state.error?'unavailable':'loading';
