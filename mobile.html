@@ -5,7 +5,7 @@
 <script>document.documentElement.classList.add('ggfc-awaiting-data');</script>
 <script defer src="assets/ggfc-browser-handoff.js?v=9aa37103839739b5"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>GGFC 모바일 기록센터 · 3.25.126</title>
+<title>GGFC 모바일 기록센터 · 3.25.127</title>
 <script src="assets/ggfc-appearance.js?v=39b1b66cfbb74bbb"></script>
 <link rel="stylesheet" href="assets/ggfc.css?v=f9c674a6aa1b614e">
 <link rel="stylesheet" href="assets/ggfc-startup.css?v=b5fd1b48a5b8a90a">
@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="assets/ggfc-manager.css?v=1f2ce2f763feaaf3">
 <link rel="stylesheet" href="assets/ggfc-home.css?v=1b64692db8d56a94">
 <link rel="stylesheet" href="assets/ggfc-alltime.css?v=092eb0ff3b587df2">
-<link rel="stylesheet" href="assets/ggfc-tournament.css?v=c07ae0d3c6801d8c">
+<link rel="stylesheet" href="assets/ggfc-tournament.css?v=a97fbf151830c122">
 </head>
 <body class="sidebar-collapsed">
 <section id="ggfcStartup" class="ggfc-startup" aria-label="GGFC 앱 시작 화면" hidden>
@@ -92,7 +92,7 @@
     <a class="sidebar-community-link" href="https://cafe.naver.com/ggfcc" target="_blank" rel="noopener noreferrer" title="GGFC 네이버 카페 · 새 창" aria-label="GGFC 네이버 카페 새 창 열기"><span class="community-disc community-cafe"><img src="assets/ggfc-naver-cafe.png" alt="" width="64" height="64"></span></a>
   </div>
   <div class="pwa-menu-actions"><a class="btn sm pwa-guide-link" href="install.html">앱 설치 안내</a><button class="btn sm" id="pwaInstall" hidden>GGFC를 앱으로 설치</button><button class="btn sm" id="pwaCheck">앱 업데이트 확인</button><button class="btn sm" id="lockBtn" type="button"><span id="lockButtonLabel">관리자 로그인</span><span id="recordDataAlert" class="record-data-alert" aria-hidden="true" hidden></span></button><button class="btn sm" id="operatorLoginBtn" type="button">운영진 로그인</button><span id="operatorModeBadge" class="badge open" hidden>운영진 모드</span><span class="badge locked" id="lockBadge">🔒 열람 모드</span><p id="pwaStatus" role="status" aria-live="polite"></p></div>
-  <footer class="sidebar-footer"><a class="mobile-only" href="index.html?view=desktop">PC 화면 보기</a><span>GGFC 3.25.126 · 기록센터</span></footer>
+  <footer class="sidebar-footer"><a class="mobile-only" href="index.html?view=desktop">PC 화면 보기</a><span>GGFC 3.25.127 · 기록센터</span></footer>
 </aside>
 <div id="sidebarResizeHandle" data-sidebar-resize role="separator" tabindex="0" aria-label="사이드바 너비 조절" aria-orientation="vertical" aria-controls="ggfcSidebar" aria-valuemin="180" aria-valuemax="420" aria-valuenow="226" title="좌우로 끌어 메뉴 너비 조절 · 두 번 클릭하면 기본 너비"><span aria-hidden="true">↔</span></div>
 <button class="sidebar-backdrop" id="sidebarBackdrop" type="button" tabindex="-1" aria-label="메뉴 닫기" hidden></button>
@@ -635,11 +635,11 @@
 
     <div class="grid g2 ability-rule-grid" id="abilityRulePanels" data-ability-admin hidden style="margin-bottom:16px">
       <div class="card">
-        <div class="sec-t">경기기록 → 성장·감점·FORM · V3.25.126</div>
+        <div class="sec-t">경기기록 → 성장·감점·FORM · V3.25.127</div>
         <div id="abilityGrowthRules"></div>
       </div>
       <div class="card">
-        <div class="sec-t">SoccerBee → 축별 초기값·재측정 · V3.25.126</div>
+        <div class="sec-t">SoccerBee → 축별 초기값·재측정 · V3.25.127</div>
         <div id="abilitySoccerbeeRules"></div>
       </div>
     </div>
@@ -949,7 +949,7 @@
     </div>
   </section>
   <footer class="page-status-footer" aria-label="프로그램 버전 및 공유 기록 상태">
-  <div class="release-version" aria-label="현재 프로그램 버전">GGFC · V3.25.126</div>
+  <div class="release-version" aria-label="현재 프로그램 버전">GGFC · V3.25.127</div>
   <section class="cloud-status" id="cloudStatus" role="status" aria-live="polite"><span id="cloudStatusText">공유 기록을 확인하고 있습니다…</span>
     <div class="cloud-actions"><button id="cloudRetry" class="btn sm" hidden>공유 저장 재시도</button><button id="cloudDownload" class="btn sm" hidden>미저장 내용 내려받기</button><button id="cloudReload" class="btn sm" hidden>서버 기록 다시 받기</button></div>
   </section>
@@ -1158,7 +1158,7 @@
 <input type="file" id="soccerbeeFilepick" accept=".xlsx" hidden>
 
 <script defer src="firebase-config.js"></script>
-<script defer src="assets/ggfc-sync.js?v=8926c58f2a1037a7"></script>
+<script defer src="assets/ggfc-sync.js?v=b7a26e5ac90aecc9"></script>
 <script defer src="assets/ggfc-mobile.js?v=f85e31726f4d3b84"></script>
 <script defer src="assets/ggfc-details.js?v=51451d32cb9f69cd"></script>
 <script defer src="assets/ggfc-squad.js?v=cb2ef400872aad7c"></script>
@@ -1174,12 +1174,13 @@
 <script defer src="assets/ggfc-tournament-db.js?v=daeb8ca6282b82db"></script>
 <script defer src="assets/ggfc-tournament-engine.js?v=0f977a07f31e6fc3"></script>
 <script defer src="assets/ggfc-tournament-storage.js?v=c4f28b0276f2d480"></script>
-<script defer src="assets/ggfc-tournament-upload.js?v=7e1529a21c152be6"></script>
+<script defer src="assets/ggfc-tournament-upload.js?v=8c0648ec98e498a8"></script>
+<script defer src="assets/ggfc-tournament-admin.js?v=0e7d1c037fc6dfe5"></script>
 <script defer src="assets/ggfc-competition-theme.js?v=51662d267636bb0f"></script>
 <script defer src="assets/ggfc-tournament-stats.js?v=06431d5bff0d87af"></script>
 <script defer src="assets/ggfc-tournament-export.js?v=5b9f440e3c4f71c6"></script>
-<script defer src="assets/ggfc-tournament-ui.js?v=e6366e693ddc8e16"></script>
-<script defer src="assets/ggfc-app.js?v=add275620769c43a"></script>
+<script defer src="assets/ggfc-tournament-ui.js?v=f08871223a4b4f8b"></script>
+<script defer src="assets/ggfc-app.js?v=adcafa290c747cc3"></script>
 <script defer src="assets/ggfc-public-counters.js?v=8f1147e0b5e2c28a"></script>
 <script defer src="assets/ggfc-counter-reviews.js?v=02417870ba7221e3"></script>
 <script defer src="assets/ggfc-match-records.js?v=bff6149deb170391"></script>

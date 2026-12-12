@@ -79,6 +79,9 @@ html[data-competition-theme="champions"] #v-squad .ts-axis-progress {stroke:var(
 }
 .cl-hero h1 {font-size:clamp(25px,3.25vw,49px);line-height:1.1;overflow-wrap:anywhere}
 .cl-hero p {margin-top:9px;color:var(--cl-silver);font-size:14px;overflow-wrap:anywhere}
+.cl-hero-actions {display:flex;flex-direction:column;align-items:end;gap:6px}
+.cl-hero-actions:empty {display:none}
+.cl-view .cl-admin-button {white-space:nowrap;min-height:36px}
 .cl-eyebrow {display:block;margin-bottom:8px;color:var(--cl-ice);font:800 16px/1.1 var(--cl-display);letter-spacing:.12em}
 .cl-state {
   flex:none;align-self:start;border:1px solid #6b92b6;padding:6px 11px;border-radius:99px;background:#0a233ce6;
@@ -231,6 +234,15 @@ html[data-competition-theme="champions"] #v-squad .ts-axis-progress {stroke:var(
 .cl-dialog > header {display:flex;justify-content:space-between;gap:8px;align-items:start}
 .cl-dialog h2 {font-size:25px}
 .cl-dialog button {padding:6px 10px}
+.cl-admin-dialog {width:min(420px,calc(100vw - 28px))}
+.cl-admin-dialog .cl-admin-login {display:grid;gap:12px;margin-top:12px}
+.cl-admin-dialog .cl-admin-login label {display:grid;gap:4px}
+.cl-admin-dialog .cl-admin-login input {
+  box-sizing:border-box;width:100%;min-height:42px;padding:8px 10px;
+  border:1px solid var(--cl-line);border-radius:8px;background:#071a30;color:#fff;font:inherit
+}
+.cl-admin-dialog .cl-admin-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.cl-admin-dialog p[role="status"] {margin-top:12px;color:var(--cl-silver)}
 .cl-detail-score {margin-top:14px}
 .cl-detail-score .cl-crest {width:44px;height:44px}
 .cl-detail-date {text-align:center;color:var(--cl-ice);font-size:13px}

@@ -82,7 +82,7 @@ const GGFCTournamentUpload = (() => {
     return changes.join(' / ');
   }
 
-  async function open(workbook, {store, storage, legacy, guard, enabled}) {
+  async function open(workbook, {store, storage, legacy, guard, enabled, onSaved}) {
     const dialog = element('dialog',null,{'aria-labelledby':'ggfcTournamentReviewHeading'});
     dialog.style.cssText = 'width:min(44rem,94vw);max-height:85vh;overflow:auto;padding:1.2rem;border:1px solid #aaa;border-radius:.8rem;color:var(--ink,#161616);background:var(--card,#fff)';
     const close = element('button','닫기',{type:'button',class:'btn'});
@@ -236,6 +236,7 @@ const GGFCTournamentUpload = (() => {
           approve(button,status,async ()=>{
             guard(event);
             const {status: saved, event: confirmed} = await store.saveTournamentEvent(selected(),previous?.revision || 0);
+            if (saved==='SAVED') onSaved?.();
             return {message:saved==='UNCONFIRMED' ? '저장 여부 미확인 · 이 창을 다시 열어 서버 버전을 비교해 주세요.' :
               (saved==='UNCHANGED' ? '이미 같은 기록이 저장되어 있습니다.' : '챔스 저장 확인 완료 · 버전 '+confirmed.revision)};
           });

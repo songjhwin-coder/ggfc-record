@@ -43,7 +43,7 @@ const GGFCTournamentUI = (() => {
     return {event,bracket,title,progress,completed,actual,recent,goals,next,unresolved};
   }
 
-  function create({load,engine,teamLogo,teamLabel,youtubeUrls,currentView,navigate,canNavigate,canReview=()=>false,exports}) {
+  function create({load,engine,teamLogo,teamLabel,youtubeUrls,currentView,navigate,canNavigate,canReview=()=>false,adminLogin,exports}) {
     const hosts = new Map();
     const screens = {home:'home',dash:'matches'};
     let active = false, loading = null, events = null, loadError = null, selection = {}, rejected = [];
@@ -155,8 +155,9 @@ const GGFCTournamentUI = (() => {
       const title=view==='home' ? event?.name || 'GGFC 챔피언스리그' : panels[view];
       const state=model?.title ? '대회 종료' : model?.progress.status==='INVALID' ? '기록 검토 중' : '진행 중';
       const eyebrow=view==='matches'?'MATCH RESULTS':'GGFC CHAMPIONS LEAGUE';
+      const adminButton=adminLogin?.visible()?'<button type="button" class="cl-state cl-admin-button" data-cl-admin>챔스 관리자</button>':'';
       return '<header class="cl-hero"><div class="cl-hero-copy"><span class="cl-eyebrow">'+eyebrow+'</span><h1>'+escape(title)+'</h1><p>'+escape(subtitle)+'</p></div>'+
-        (model?'<span class="cl-state">'+state+'</span>':'')+'</header>';
+        '<div class="cl-hero-actions">'+(model?'<span class="cl-state">'+state+'</span>':'')+adminButton+'</div></header>';
     }
 
     function nav(screen) {
@@ -320,6 +321,7 @@ const GGFCTournamentUI = (() => {
     function interaction(event,view) {
       const button=event.target.closest('button');
       if (!button) return;
+      if (button.hasAttribute('data-cl-admin')) {adminLogin?.open();return;}
       if (button.hasAttribute('data-cl-reload')) {reload();return;}
       if (button.dataset.clExport) {exportSelection(button.dataset.clExport);return;}
       const {clTab,clMode,clRound,clMetric,clDetail}=button.dataset;
