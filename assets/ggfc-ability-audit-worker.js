@@ -1,4 +1,4 @@
-/* Generated from current core + SLUMP; source SHA256 b91dd0a2f6b3cad258ab09ed157cfe074b581ead88cec72547c110f49f831144 */
+/* Generated from current core + SLUMP; source SHA256 bf01e96ccb39284f4bc5accf8d6530cdac13ee27ae1daa658df0668d435a8c14 */
 const GGFCSlump=(()=>{
  const defaults={enabled:true,startDate:'2026-10-20',recentGames:10,baselineGames:20,minimumBaselineGames:10,formTrigger:-2,performanceTrigger:75,persistenceRounds:4,interval:4,recoveryPerformance:85,recoveryRounds:3,slumpDrop:.20,severeDrop:.35,criticalDrop:.50,seasonCap:1.5,storyEnabled:false};
  Object.assign(defaults,{recoveryStartDate:'2026-10-27',recoveryPercent:25,severePerformance:70,criticalPerformance:60});
@@ -1189,14 +1189,13 @@ const ABILITY_DEFAULTS={
         "dpm": 0.2
       },
       "phy": {
-        "dpm": 0.2975,
-        "energy": 0.17,
-        "hapm": 0.17,
-        "activityRange": 0.1275,
-        "avgSpeed": 0.085,
-        "spm": 0.05,
-        "sprintPer10": 0.05,
-        "sprintMetersPer10": 0.05
+        "dpm": 0.2975 / 0.83,
+        "hapm": 0.17 / 0.83,
+        "activityRange": 0.1275 / 0.83,
+        "avgSpeed": 0.085 / 0.83,
+        "spm": 0.05 / 0.83,
+        "sprintPer10": 0.05 / 0.83,
+        "sprintMetersPer10": 0.05 / 0.83
       }
     }
   },
@@ -1229,9 +1228,34 @@ function deepMergeAbility(base,custom){
   }
   return custom===undefined?base:custom;
 }
+function mergeAbilityConfig(custom){
+  const config=deepMergeAbility(ABILITY_DEFAULTS,custom||{});
+  // An explicit PHY plan is complete: adding missing defaults would change its proportions.
+  const phy=custom?.soccerbee?.weights?.phy;
+  if(phy&&typeof phy==='object'&&!Array.isArray(phy))config.soccerbee.weights.phy={...phy};
+  return config;
+}
+function excludeSoccerBeeEnergy(config,repairInvalid=true){
+  const sb=config.soccerbee,originalPhy=sb.weights.phy;
+  const valid=Object.entries(originalPhy||{}).filter(([key,value])=>key!=='energy'&&Number.isFinite(Number(value))&&Number(value)>=0);
+  const total=valid.reduce((sum,[,value])=>sum+Number(value),0);
+  const usable=Number.isFinite(total)&&total>0;
+  if((Object.hasOwn(originalPhy||{},'energy')||!usable)&&!sb.phyWeightsBeforeEnergyExclusion){
+    sb.phyWeightsBeforeEnergyExclusion=deepClone(originalPhy||{});
+  }
+  for(const axis of ['pac','dri','def'])delete sb.weights[axis]?.energy;
+  if(!usable&&repairInvalid){
+    sb.weights.phy={...ABILITY_DEFAULTS.soccerbee.weights.phy};
+    sb.phyWeightsRecovered=true;
+  } else {
+    const divisor=usable&&Math.abs(total-1)>1e-12?total:1;
+    sb.weights.phy=Object.fromEntries(valid.map(([key,value])=>[key,Number(value)/divisor]));
+  }
+  return config;
+}
 function abilityConfig(){
   if(renderCalculationCache?.config)return renderCalculationCache.config;
-  const a=ensureAbilityData(),config=deepMergeAbility(ABILITY_DEFAULTS,a.config||{});
+  const a=ensureAbilityData(),config=excludeSoccerBeeEnergy(mergeAbilityConfig(a.config));
   // Existing custom start dates later than the rollout must remain valid.
   if(a.config?.slump?.recoveryStartDate===undefined&&config.slump.recoveryStartDate<config.slump.startDate)config.slump.recoveryStartDate=config.slump.startDate;
   if(renderCalculationCache)renderCalculationCache.config=config;
@@ -1250,7 +1274,7 @@ function ensureAbilityData(){
   else if(num(DB.settings.ability.config.version)!==361){
     const old=DB.settings.ability.config;
     DB.settings.ability.previousConfig={version:old.version||0,config:deepClone(old)};
-    const migrated=deepMergeAbility(ABILITY_DEFAULTS,old);
+    const migrated=mergeAbilityConfig(old);
     for(const key of ['version','initialSkills','skillBase','growthPolicy','attendance','goalPerGoal','goalSteps','assistSteps','saveSteps','teamRecords','foulPenaltySteps','mom','growthRates','absence','form','slump','longForm'])migrated[key]=deepClone(ABILITY_DEFAULTS[key]);
     DB.settings.ability.config=migrated;
   }
@@ -1329,6 +1353,7 @@ function soccerBeeDayRows(rows){
   }).sort((a,b)=>normDate(a.date).localeCompare(normDate(b.date)));
 }
 function soccerBeeMetricAbsoluteScore(value,metric){
+  if(metric==='energy')return null;
   const c=abilityConfig().soccerbee||{}, xs=(c.criteria&&c.criteria[metric])||[], ys=(c.scorePoints||[0,25,50,75,100]).map(num);
   const raw=(value===null||value===undefined||String(value).trim()==='')?NaN:Number(value);
   if(!Number.isFinite(raw)||xs.length<2||ys.length!==xs.length) return null;
@@ -1366,7 +1391,7 @@ function soccerBeeAbilityBaseMap(cutoff){
   const name=canonical[normalizePlayerMatchKey(raw.player)],date=normDate(raw.date);if(!name)continue;
   const r=out[name]||(out[name]={player:name,date:'',measured:false,index:{},metricScores:{},measurementDates:{},coverage:{},raw,relativePercentile:{},pac:null,dri:null,def:null,phy:null});
   for(const key of keys){let sum=0,den=0,total=0;const detail={};
-   for(const [metric,w0] of Object.entries(weightCfg[key]||{})){const w=Math.max(0,num(w0));total+=w;if(!w)continue;const score=soccerBeeMetricAbsoluteScore(raw[metric],metric);if(score===null)continue;sum+=score*w;den+=w;detail[metric]=score;}
+   for(const [metric,w0] of Object.entries(weightCfg[key]||{})){if(metric==='energy')continue;const w=Math.max(0,num(w0));total+=w;if(!w)continue;const score=soccerBeeMetricAbsoluteScore(raw[metric],metric);if(score===null)continue;sum+=score*w;den+=w;detail[metric]=score;}
    if(!den)continue;
    r.index[key]=sum/den;r[key]=soccerBeeIndexToAbility(r.index[key]);r.metricScores[key]=detail;r.measurementDates[key]=date;r.coverage[key]=total?den/total:0;r.date=date;r.measured=true;
   }
