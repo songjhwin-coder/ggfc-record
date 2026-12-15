@@ -135,6 +135,23 @@ self.onmessage=e=>{
   if(m.type==='init'){DB={settings:{}};liveCounterTeamPlayerRecords=[];auditEvents=[];auditDays=[];auditReport=null;auditCurrent=null;return;}
   if(m.type==='value'){if(m.key==='liveCounterTeamPlayerRecords'){liveCounterTeamPlayerRecords=m.value;return;}const root=m.settings?DB.settings:DB;root[m.key]=m.value;return;}
   if(m.type==='rows'){if(m.key==='liveCounterTeamPlayerRecords'){liveCounterTeamPlayerRecords.push(...m.rows);return;}const root=m.settings?DB.settings:DB;(root[m.key]||=([])).push(...m.rows);return;}
+  if(m.type==='impact'||m.type==='baseline'){
+   const compare=m.type==='impact';
+   if(compare&&!self.GGFCSoccerBeeV2Preview){
+    const module=new URL(m.v2Url,self.location.href),allowed=new URL('ggfc-soccerbee-v2.js',self.location.href);
+    if(module.origin!==allowed.origin||module.pathname!==allowed.pathname||!/^\?v=[a-f0-9]{16}$/.test(module.search))throw Error('SoccerBee V2 계산 파일을 확인해 주세요.');
+    importScripts(module.href);
+   }
+   const source=DB;
+   // Existing getters normalize settings in memory. Keep those changes inside the replay.
+   DB=structuredClone(source);
+   try{
+    const progress=(done,total)=>self.postMessage({type:'impactProgress',done,total});
+    const result=compare?runAbilityImpact(m.cutoff,progress):runAbilityBaseline(m.cutoff,progress);
+    self.postMessage({type:compare?'impactResult':'baselineResult',result});
+   }finally{DB=source;}
+   return;
+  }
   if(m.type==='run'){
    auditEvents=[];auditDays=[];const start=performance.now();auditReport=auditRun(m.player,m.cutoff);
    const {events,result,issues,teamIssues,...meta}=auditReport;

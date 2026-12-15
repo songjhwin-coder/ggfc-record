@@ -11,7 +11,7 @@ module.exports=function instrument(source){
  auditCapture('경기 기록 성장',career,{R,add,pm,fm,rates:auditRates});`);
  replace('careerGrowth.dri+=abilityApplyDribble(career,R,cfg,dribbleLedger);',`const dribbleRate=abilityGrowthRate(career.dri);
  careerGrowth.dri+=abilityApplyDribble(career,R,cfg,dribbleLedger);
- if(R.dribbleSuccess>0)auditCapture('드리블 성공 성장',career,{count:R.dribbleSuccess,rate:dribbleRate,policy:DRIBBLE_GROWTH,annual:dribbleLedger[R.date.slice(0,4)]});`);
+ if(R.dribbleSuccess>0)auditCapture('드리블 성공 성장',career,{count:R.dribbleSuccess,rate:dribbleRate,policy:abilityDribbleGrowthForDate(cfg,R.date),annual:dribbleLedger[R.date.slice(0,4)]});`);
  replace('const attendanceApplied=abilityApplyAttendance(career,R,cfg,attendanceLedger,fm);keys.forEach(k=>careerGrowth[k]+=attendanceApplied[k]);',`const attendanceApplied=abilityApplyAttendance(career,R,cfg,attendanceLedger,fm);keys.forEach(k=>careerGrowth[k]+=attendanceApplied[k]);
  auditCapture('연간 한도 출석 가산',career,{applied:attendanceApplied,annual:attendanceLedger[R.date.slice(0,4)],axisCap:cfg.growthPolicy.attendanceAxisCap});`);
  replace('const fp=0;',"auditCapture('MOM 성장',career,{count:R.mom,rates:mb,fm,softcap:true});const fp=0;");

@@ -1,0 +1,34 @@
+#abilityModelSettings[hidden] { display:none }
+#abilityModelSettings { display:grid;gap:14px;margin-bottom:16px;min-width:0 }
+#abilityModelSettings .am-card { min-width:0;padding:clamp(12px,2vw,24px);border:1px solid var(--line,#ddd3c2);border-radius:14px;background:var(--card,#fff);color:var(--text,#111) }
+#abilityModelSettings .am-card header { display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap }
+#abilityModelSettings .am-card h3 { margin:0;font-size:clamp(17px,2vw,22px);font-weight:800;letter-spacing:.02em }
+#abilityModelSettings .am-card p { margin:8px 0;color:var(--text2,#59524a);font-size:.9rem }
+#abilityModelSettings .am-tag { padding:4px 9px;border-radius:6px;background:#201a14;color:#f5d9ad;font-weight:700;font-size:.8rem }
+#abilityModelSettings .am-axes,
+#abilityModelSettings .am-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px }
+#abilityModelSettings .am-axis { min-width:0;margin:0;padding:10px;border:1px solid var(--line,#ddd3c2);border-radius:9px }
+#abilityModelSettings .am-axis legend { color:var(--accent,#8a682f);font-weight:800;padding:0 5px }
+#abilityModelSettings .am-field { display:grid;gap:5px;align-content:start;min-width:0;color:var(--text2,#59524a);font-size:.88rem;font-weight:600 }
+#abilityModelSettings .am-axis .am-field { grid-template-columns:1fr minmax(61px,4.9em);align-items:center;margin:4px 0 }
+#abilityModelSettings input:not([type=checkbox]),
+#abilityModelSettings select { width:100%;max-width:none;min-width:0;min-height:40px;box-sizing:border-box;border:1px solid var(--line,#ddd3c2);border-radius:6px;background:var(--soft,#f5f3f0);color:var(--text,#111);padding:5px 8px }
+#abilityModelSettings .am-axes input { padding-inline:6px;text-align:end;font-variant-numeric:tabular-nums }
+#abilityModelSettings .am-toggle { display:flex;align-items:center;gap:8px;margin:12px 0;font-weight:700 }
+#abilityModelSettings .am-toggle input { accent-color:#a37b43;width:18px;height:18px }
+#abilityModelSettings .am-actions { display:flex;flex-wrap:wrap;gap:6px;margin-top:12px }
+#abilityModelSettings .am-actions .btn,
+#abilityModelSettings .am-preview .btn { min-height:42px }
+#abilityModelSettings .am-actions .btn.primary { background:#c39e6d;border-color:#977342;color:#21180f }
+#abilityModelSettings .am-preview { align-items:end;padding-top:12px;border-top:1px solid var(--line,#ddd3c2) }
+#abilityModelSettings .am-status[data-error=true],
+#abilityModelSettings .am-sum[data-error=true] { color:var(--red,#a92222);font-weight:800 }
+#abilityModelSettings .am-table { overflow-x:auto;margin-top:8px }
+#abilityModelSettings .am-table table { min-width:max-content;width:100%;margin:0 }
+#abilityModelSettings .am-table :is(td,th) { padding:7px 10px;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums }
+@media (max-width:490px) {
+ #abilityModelSettings .am-axes,
+ #abilityModelSettings .am-fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
+ #abilityModelSettings .am-axis .am-field { grid-template-columns:1fr;gap:1px }
+ #abilityModelSettings .am-actions .btn { flex:1 1 min(100%,135px) }
+}

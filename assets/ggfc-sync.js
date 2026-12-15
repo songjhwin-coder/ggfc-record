@@ -10,6 +10,7 @@ const GGFC = (() => {
   let appearanceConflict=false;
   const CACHE_VERSION=2,CACHE_MAX_AGE=180*86400000;
   const hasSettingsDraft=()=>!!((typeof GGFCPlayerPhotos!=='undefined'&&GGFCPlayerPhotos.dirty)||window.GGFCStartup?.dirty||window.GGFCMusicSettings?.dirty||window.GGFCStadiumTheme?.dirty||window.GGFCAppearance?.dirty||window.GGFCSoccerBeeRoster?.dirty||window.GGFCMatchRecords?.cloudEditing||(typeof squadAppearanceDirty!=='undefined'&&squadAppearanceDirty)||(typeof menuSettingsDirty!=='undefined'&&menuSettingsDirty)||(typeof careerFrameSettingsDirty!=='undefined'&&careerFrameSettingsDirty)||(typeof analysisStartSettingsDirty!=='undefined'&&analysisStartSettingsDirty)||(typeof cardDesignSettingsDirty!=='undefined'&&cardDesignSettingsDirty));
+  const hasAbilityModelDraft=()=>!!window.GGFCAbilityModelAdmin?.dirty;
   function discardSettingsDraft(){if(typeof GGFCPlayerPhotos!=='undefined')GGFCPlayerPhotos.discard();window.GGFCStartup?.discard();window.GGFCMusicSettings?.discard();window.GGFCStadiumTheme?.discard();window.GGFCAppearance?.discard();window.GGFCSoccerBeeRoster?.discard();window.GGFCThumbnail?.discard();window.GGFCMatchRecords?.discard();if(typeof squadAppearanceDirty!=='undefined'){squadAppearanceDirty=false;squadAppearanceDraft=null;}if(typeof menuSettingsDirty!=='undefined'){menuSettingsDirty=false;menuEditorDraft=null;}if(typeof cardDesignSettingsDirty!=='undefined')cardDesignSettingsDirty=false;if(typeof careerFrameSettingsDirty!=='undefined')careerFrameSettingsDirty=false;if(typeof analysisStartSettingsDirty!=='undefined')analysisStartSettingsDirty=false;}
   const matchCounterDefaults=Object.freeze({sot:0,keyPass:0,dribbleSuccess:0,defSuccess:0,saves:0});
   const fields=['matches','attendance','goals','saves','fouls','moms','specials','roster','soccerbee'];
@@ -100,6 +101,8 @@ const GGFC = (() => {
     window.GGFCMatchRecords?.refreshPermissions();
     window.GGFCSharedRecordStatus?.refreshAdminAccess();
     window.GGFCAppearance?.render();
+    window.GGFCAbilityModelAdmin?.refreshAccess();
+    window.GGFCAbilityImpact?.refreshAccess();
     window.GGFCHome?.syncStatus();
   }
   function status(text){state.status=text;refreshUI();}
@@ -160,12 +163,12 @@ const GGFC = (() => {
   function receive(raw){
     clearTimeout(readTimer);state.checking=false;state.latest=raw;state.hasLatest=true;state.serverSeen=true;
     const rev=Number(raw?.meta?.revision)||0;
-    if(state.dirty||state.saving||state.busy||editLease||hasSettingsDraft()){
+    if(state.dirty||state.saving||state.busy||editLease||hasSettingsDraft()||hasAbilityModelDraft()){
       if(!state.saving && rev!==state.revision)state.conflict=true;
       refreshUI();return;
     }
     try{
-      if(appearanceConflict&&!hasSettingsDraft()){
+      if(appearanceConflict&&!hasSettingsDraft()&&!hasAbilityModelDraft()){
         state.conflict=false;
         appearanceConflict=false;
       }
@@ -181,7 +184,7 @@ const GGFC = (() => {
   }
   function resumeAfterAppearanceDraft(){
     const queued=state.hasLatest&&Number(state.latest?.meta?.revision||0)!==state.revision;
-    if(queued&&!state.dirty&&!state.saving&&!state.busy&&!editLease&&!hasSettingsDraft()&&state.conflict){
+    if(queued&&!state.dirty&&!state.saving&&!state.busy&&!editLease&&!hasSettingsDraft()&&!hasAbilityModelDraft()&&state.conflict){
       appearanceConflict=false;
       state.conflict=false;
       receive(state.latest);
@@ -255,13 +258,46 @@ const GGFC = (() => {
   }
   async function reload(){
     if(state.saving){toast('공유 저장이 끝난 뒤 다시 시도해 주세요.');return;}
-    if((state.dirty||editLease||hasSettingsDraft()||window.GGFCThumbnail?.dirty||window.GGFCOperator?.pending)&&!confirm('미저장 변경을 버리고 서버 기록을 다시 받을까요? 필요한 내용은 먼저 내려받아 주세요.'))return;
+    if((state.dirty||editLease||hasSettingsDraft()||hasAbilityModelDraft()||window.GGFCThumbnail?.dirty||window.GGFCOperator?.pending)&&!confirm('미저장 변경을 버리고 서버 기록을 다시 받을까요?'))return;
     if(!dataRef){location.reload();return;}
     try{
       const snap=await dataRef.get();
       state.dirty=false;state.conflict=false;appearanceConflict=false;state.error='';editLease=false;discardSettingsDraft();repAdminDrafts={};
+      window.GGFCAbilityModelAdmin?.discard();
       state.latest=snap.val();state.hasLatest=true;state.serverSeen=true;applySnapshot(snap.val(),true);
     }catch(e){state.error='서버 기록을 받지 못했습니다. 연결과 설정을 확인해 주세요.';refreshUI();}
+  }
+  async function saveAbilityModelSection(section,draft){
+    if(!admin||!canEdit()||!state.user?.uid||!dataRef)throw new Error('관리자 인증과 서버 연결을 확인해 주세요.');
+    if(state.dirty||state.saving||state.busy||editLease||hasSettingsDraft()||window.GGFCThumbnail?.dirty||window.GGFCOperator?.pending)throw new Error('다른 설정의 미저장 변경을 먼저 처리해 주세요.');
+    const expected=state.revision,uid=state.user.uid,generation=state.authGeneration;
+    const latestDate=verifiedRecords().matches.reduce((latest,m)=>{const date=normDate(m.date);return date>latest?date:latest;},'');
+    const prepare=window.GGFCAbilityModelAdmin.prepareSave;
+    if(!prepare(section,draft,DB.settings?.ability,latestDate))return false;
+    state.saving=true;refreshUI();
+    try{
+      const timestamp=firebase.database.ServerValue.TIMESTAMP;
+      let unchanged=false;
+      const result=await dataRef.transaction(current=>{
+        unchanged=false;
+        if(!canEdit()||state.authGeneration!==generation||Number(current?.meta?.revision||0)!==expected)return undefined;
+        const wire=current||split(blankDB(),0,uid,timestamp);
+        const ability=prepare(section,draft,wire.settings?.ability,latestDate);
+        if(!ability){unchanged=true;return undefined;}
+        return {...wire,settings:{...wire.settings,ability},meta:{...wire.meta,revision:expected+1,updatedBy:uid,savedAt:timestamp}};
+      },undefined,false);
+      if(!result.committed){
+        if(unchanged)return false;
+        if(state.authGeneration===generation)state.conflict=true;
+        throw new Error('설정을 저장하지 못했습니다. 최신 서버 기록과 관리자 권한을 확인해 주세요.');
+      }
+      const raw=result.snapshot.val();
+      if(state.authGeneration===generation){
+        if(!state.hasLatest||Number(state.latest?.meta?.revision||0)<=Number(raw.meta.revision)){state.latest=raw;state.hasLatest=true;}
+        applySnapshot(raw);
+      }
+      return true;
+    }finally{state.saving=false;refreshUI();}
   }
   function authError(message){const el=document.querySelector('#pwErr');el.textContent=message;el.classList.add('on');}
   function clearPassword(){
@@ -395,11 +431,13 @@ const GGFC = (() => {
     for(const type of ['click','change','input'])document.addEventListener(type,e=>{
       // Preview is read-only; its own handler still requires an authenticated administrator.
       if(type==='click'&&e.target.closest?.('button[data-menu-preview]'))return;
+      if(e.target.closest?.('#abilityImpactReview'))return;
       if(type==='click'&&e.target.closest?.('#appearanceCancel'))return;
+      if(type==='click'&&e.target.closest?.('#abilityModelSettings button[data-action$="-reload"]'))return;
       if(e.target.closest?.('#v-thumbnail')&&!e.target.closest?.('[data-operator-admin]')&&(window.GGFCOperator?.canModify?.()||(e.target.closest?.('#ytReconnect')&&window.GGFCOperator?.canUse())))return;
       if(e.target.closest?.(selectors) && !canEdit()){
         e.preventDefault();e.stopImmediatePropagation();toast('관리자 인증과 서버 연결을 확인해 주세요.');
-      } else if(type==='input' && state.authorized && e.target.id!=='repAdminYear' && e.target.closest?.('#v-rep,#v-abilitycfg,#seasonPanel,#displayNameManagerCard'))editLease=true;
+      } else if(type==='input' && state.authorized && !e.target.closest?.('#abilityModelSettings') && e.target.id!=='repAdminYear' && e.target.closest?.('#v-rep,#v-abilitycfg,#seasonPanel,#displayNameManagerCard'))editLease=true;
     },true);
     for(const id of ['filepick','soccerbeeFilepick','logoFilepick']){
       const el=document.querySelector('#'+id), handler=el.onchange;
@@ -662,10 +700,10 @@ const GGFC = (() => {
     if(Number(state.latest?.meta?.revision)>expected)receive(state.latest);
     return {message:'정규리그와 챔스 통합 저장 완료'};
   }
-  return {commitMixedImport,prepareMixedLeague,tournamentStorageContext,publicCounterContext,matchCounterDefaults,get recordStatus(){
+  return {saveAbilityModelSection,commitMixedImport,prepareMixedLeague,tournamentStorageContext,publicCounterContext,matchCounterDefaults,get recordStatus(){
     const offline=navigator.onLine===false;
     if(state.ready)return offline||state.error||!state.connected||!state.serverSeen?'cached':'ready';
     return offline?'offline':state.error?'unavailable':'loading';
-  },get editing(){return editLease||hasSettingsDraft()||!!window.GGFCThumbnail?.dirty||!!window.GGFCOperator?.pending;},get authorized(){return state.authorized;},get pending(){return state.dirty||state.saving||state.busy>0;},canEdit,adminPasswordStatus,changeAdminPassword,get passwordChanging(){return passwordBusy;},normalizeDB,split,merge,transformKeys,refreshUI,start,markChanged,flush,receive,reload,resumeAfterAppearanceDraft,signIn,loginOrLogout,closeLogin,togglePassword};
+  },get editing(){return editLease||hasSettingsDraft()||hasAbilityModelDraft()||!!window.GGFCThumbnail?.dirty||!!window.GGFCOperator?.pending;},get authorized(){return state.authorized;},get pending(){return state.dirty||state.saving||state.busy>0;},canEdit,adminPasswordStatus,changeAdminPassword,get passwordChanging(){return passwordBusy;},normalizeDB,split,merge,transformKeys,refreshUI,start,markChanged,flush,receive,reload,resumeAfterAppearanceDraft,signIn,loginOrLogout,closeLogin,togglePassword};
 })();
-window.GGFC_VERSION='3.25.128';
+window.GGFC_VERSION='3.25.132';

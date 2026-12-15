@@ -2643,15 +2643,34 @@ function excludeSoccerBeeEnergy(config,repairInvalid=true){
 function abilityConfig(){
   if(renderCalculationCache?.config)return renderCalculationCache.config;
   const a=ensureAbilityData(),config=excludeSoccerBeeEnergy(mergeAbilityConfig(a.config));
+  const saved=a.modelSettings?.saved;
+  if(saved?.v2){
+    config.soccerbee.activeModel='v1';
+    config.soccerbee.v2=deepClone(saved.v2);
+  }
+  if(saved?.dribble?.policy){
+    config.dribbleGrowth=deepClone(saved.dribble.policy);
+    config.dribbleGrowthHistory=deepClone(saved.dribble.history||[]);
+  }
   // Existing custom start dates later than the rollout must remain valid.
   if(a.config?.slump?.recoveryStartDate===undefined&&config.slump.recoveryStartDate<config.slump.startDate)config.slump.recoveryStartDate=config.slump.startDate;
   if(renderCalculationCache)renderCalculationCache.config=config;
   return config;
 }
 function abilityConfigSet(cfg){
-  const backup=abilityConfig().soccerbee.phyWeightsBeforeEnergyExclusion;
-  const config=excludeSoccerBeeEnergy(mergeAbilityConfig(cfg));
+  const {dribbleGrowth,...input}=cfg||{};
+  const dribbleError=validateDribbleGrowthConfig(dribbleGrowth);
+  if(dribbleError)throw new TypeError(dribbleError);
+  const previous=abilityConfig(),backup=previous.soccerbee.phyWeightsBeforeEnergyExclusion;
+  const config=excludeSoccerBeeEnergy(mergeAbilityConfig(input));
   if(backup&&!config.soccerbee.phyWeightsBeforeEnergyExclusion)config.soccerbee.phyWeightsBeforeEnergyExclusion=deepClone(backup);
+  const policy=dribbleGrowth??previous.dribbleGrowth;
+  if(policy!==undefined)config.dribbleGrowth=deepClone(policy);
+  if(config.dribbleGrowthHistory===undefined&&previous.dribbleGrowthHistory!==undefined)config.dribbleGrowthHistory=deepClone(previous.dribbleGrowthHistory);
+  if(config.soccerbee.v2===undefined&&previous.soccerbee.v2!==undefined){
+    config.soccerbee.v2=deepClone(previous.soccerbee.v2);
+    config.soccerbee.activeModel='v1';
+  }
   ensureAbilityData().config=config;
   if(renderCalculationCache){renderCalculationCache.config=null;renderCalculationCache.ability=null;}
 }
@@ -3345,7 +3364,10 @@ function renderAbilityConfig(){
   const criteriaCard=(metric,vals)=>'<div class="ability-config-card full"><div class="ability-config-title"><div><h3>'+abilityMetricLabel(metric)+' 절대평가 기준</h3><p>원본값 기준점 · 공통 점수 '+(c.soccerbee.scorePoints||[]).map(x=>num(x)).join(' / ')+'</p></div></div><div style="overflow-x:auto"><table class="ability-config-table"><thead><tr>'+(c.soccerbee.scorePoints||[]).map(x=>'<th>'+num(x)+'점</th>').join('')+'</tr></thead><tbody><tr>'+(vals||[]).map((v,i)=>'<td>'+abilityCfgInput('soccerbee.criteria.'+metric+'.'+i,num(v),'0.001','0')+'</td>').join('')+'</tr></tbody></table></div></div>';
   const posNames={PV:'PV · 피보',AL:'AL · 아라',FS:'FS · 픽소',GR:'GR · 골레이로'};
   const positionOvrCard=(pos,obj)=>'<div class="ability-config-card"><div class="ability-config-title"><div><h3>'+posNames[pos]+' OVR 가중치</h3><p>선수명단 포지션 자동 적용 · 합계는 자동 정규화</p></div></div><div class="ability-config-fields">'+statKeys.map(k=>abilityCfgField(statLbl[k],'positionOvrWeights.'+pos+'.'+k,Math.round(num((obj||{})[k])*100),'1','0','100')).join('')+'</div></div>';
-  root.innerHTML='<section class="ability-config-card ability-start-config" aria-labelledby="abilityStartTitle"><div class="ability-config-title"><div><h3 id="abilityStartTitle">능력치 계산 기준</h3><p>능력치에는 선택한 해 1월 1일부터의 경기 기록과 사커비 측정을 반영합니다. 선수카드 등급도 같은 날짜부터의 경기 기록으로 계산합니다.</p></div></div><div class="ability-start-actions">'+startYearSelect+'<button class="btn primary" type="button" data-ability-save'+(!admin?' disabled':'')+'>능력치 설정 저장</button></div></section>'+
+  const startCard='<section class="ability-config-card ability-start-config" aria-labelledby="abilityStartTitle"><div class="ability-config-title"><div><h3 id="abilityStartTitle">능력치 계산 기준</h3><p>능력치에는 선택한 해 1월 1일부터의 경기 기록과 사커비 측정을 반영합니다. 선수카드 등급도 같은 날짜부터의 경기 기록으로 계산합니다.</p></div></div><div class="ability-start-actions">'+startYearSelect+'<button class="btn primary" type="button" data-ability-save'+(!admin?' disabled':'')+'>능력치 설정 저장</button></div></section>';
+  const startHost=$("#abilityConfigStart");
+  if(startHost)startHost.innerHTML=startCard;
+  root.innerHTML=(startHost?'':startCard)+
     abilityPolicyHtml(c)+'<div class="ability-config-grid">'+
     '<div class="ability-config-card"><div class="ability-config-title"><div><h3>SoccerBee Provisional · 표시범위</h3><p>미측정 축은 68P로 시작 · 축별 최초 측정은 초기값만 변경하고 경기 성장분 유지</p></div></div><div class="ability-config-fields">'+
       abilityCfgField('SoccerBee 68P PAC','unassessed.pac',c.unassessed.pac,'1','0','99')+abilityCfgField('SoccerBee 68P DRI','unassessed.dri',c.unassessed.dri,'1','0','99')+abilityCfgField('SoccerBee 68P DEF','unassessed.def',c.unassessed.def,'1','0','99')+abilityCfgField('SoccerBee 68P PHY','unassessed.phy',c.unassessed.phy,'1','0','99')+
@@ -3377,6 +3399,8 @@ function renderAbilityConfig(){
     weightCard('pac',c.soccerbee.weights.pac)+weightCard('dri',c.soccerbee.weights.dri)+weightCard('def',c.soccerbee.weights.def)+weightCard('phy',c.soccerbee.weights.phy)+
     '</div><div class="ability-config-actions"><div class="left"><span class="ability-config-badge" id="abilityCfgStatus">현재 설정값</span><br>입력 후 <b>설정 저장</b>을 눌러야 적용됩니다. 변경값은 JSON 백업에도 저장됩니다.</div><div class="right"><button class="btn" type="button" id="abilityCfgReload">저장값 다시 불러오기</button><button class="btn" type="button" id="abilityCfgReset">V3.25.61 기본값 복원</button><button class="btn primary" type="button" id="abilityCfgSave" data-ability-save>능력치 설정 저장</button></div></div>';
   bindAbilityConfigEvents();
+  window.GGFCAbilityModelAdmin?.render();
+  window.GGFCAbilityImpact?.render();
 }
 function setByPath(obj,path,value){
   const parts=String(path).split('.'); let cur=obj; for(let i=0;i<parts.length-1;i++){const k=parts[i];cur=cur[k]??(cur[k]={});}cur[parts[parts.length-1]]=value;
@@ -3395,6 +3419,8 @@ function readAbilityConfigForm(){
   return excludeSoccerBeeEnergy(cfg,false);
 }
 function validateAbilityConfig(cfg){
+  const dribbleError=validateDribbleGrowthConfig(cfg.dribbleGrowth);
+  if(dribbleError)return dribbleError;
   const p=cfg.growthPolicy||{};
   for(const [key,min,max] of [['attendanceAxisCap',0,5],['minimumMatches',8,100],['baselineGames',3,100],['minimumBaseline',3,20],['coverage',.5,1],['roleCoverage',.5,1],['smoothingMatches',0,20],['minimumKeeperShots',1,100],['formLimit',0,6],['fullFormChange',.1,2],['formMom',0,1],['sustainedDays',3,30],['sustainedInterval',1,20],['sustainedTrigger',-6,0],['sustainedAxisDrop',0,1],['sustainedSeasonCap',0,3]])if(!Number.isFinite(p[key])||p[key]<min||p[key]>max)return '성장·FORM '+key+' 범위: '+min+'~'+max;
   for(const key of ['minimumMatches','baselineGames','minimumBaseline','smoothingMatches','minimumKeeperShots','sustainedDays','sustainedInterval'])if(!Number.isInteger(p[key]))return '경기 수와 경기일은 정수로 입력하세요.';
@@ -7459,7 +7485,7 @@ function renderActiveView(v,options={}){
   mobilePageSwipe?.rendered(next);
 }
 // Analysis assets are requested only by an administrator opening this menu.
-const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=1314afc1ca9451e2',css:'assets/ggfc-ability-audit.css?v=72a03a01743cd72e',worker:'assets/ggfc-ability-audit-worker.js?v=9b51baa2eaf27f39'};
+const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=1314afc1ca9451e2',css:'assets/ggfc-ability-audit.css?v=72a03a01743cd72e',worker:'assets/ggfc-ability-audit-worker.js?v=b869cbb85ddddaf5'};
 let abilityAuditLoader=null;
 function renderAbilityAudit(){
  const root=document.getElementById('abilityAuditRoot');
@@ -9029,11 +9055,31 @@ function abilityFormAtLastAppearance(player,cutoff,roundForms,cfg){
  return {...display,growthMultiplier:growth.growthMultiplier};
 }
 const DRIBBLE_GROWTH=Object.freeze({perSuccess:0.02,dayCap:0.08,yearCap:1});
+const DRIBBLE_GROWTH_RECOMMENDED=Object.freeze({enabled:true,perSuccess:0.03,dayCap:0.12,yearCap:1.5,effectiveFrom:'2027-01-01'});
+function validateDribbleGrowthConfig(policy){
+ if(policy===undefined)return '';
+ if(!policy||typeof policy!=='object'||Array.isArray(policy)||typeof policy.enabled!=='boolean')return '드리블 신규 요율 사용 여부를 확인해 주세요.';
+ if([policy.perSuccess,policy.dayCap,policy.yearCap].some(value=>!Number.isFinite(value)||value<0))return '드리블 성공당 성장값과 경기일·연간 상한은 0 이상의 숫자여야 합니다.';
+ const date=policy.effectiveFrom;
+ if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<DRIBBLE_GROWTH_RECOMMENDED.effectiveFrom)return '드리블 신규 적용일은 2027-01-01 이후 날짜여야 합니다.';
+ const timestamp=Date.parse(date);
+ if(!Number.isFinite(timestamp)||new Date(timestamp).toISOString().slice(0,10)!==date)return '드리블 신규 적용일을 확인해 주세요.';
+ return '';
+}
+function abilityDribbleGrowthForDate(cfg,date){
+ const history=Array.isArray(cfg.dribbleGrowthHistory)?cfg.dribbleGrowthHistory:[];
+ let chosen=null;
+ for(const policy of [...history,cfg.dribbleGrowth]){
+  if(policy&&date>=policy.effectiveFrom&&(!chosen||policy.effectiveFrom>=chosen.effectiveFrom)&&!validateDribbleGrowthConfig(policy))chosen=policy;
+ }
+ return chosen?.enabled?chosen:DRIBBLE_GROWTH;
+}
 function abilityApplyDribble(career,R,cfg,ledger){
  if(!(R.dribbleSuccess>0))return 0;
- const year=R.date.slice(0,4),used=num(ledger[year]);
- const wanted=R.dribbleSuccess*DRIBBLE_GROWTH.perSuccess*abilityGrowthRate(career.dri);
- const inc=Math.max(0,Math.min(wanted,DRIBBLE_GROWTH.dayCap,DRIBBLE_GROWTH.yearCap-used,num(cfg.scoreMax)-career.dri));
+ const policy=abilityDribbleGrowthForDate(cfg,R.date);
+ const year=R.date.slice(0,4),used=ledger[year]??0;
+ const wanted=R.dribbleSuccess*policy.perSuccess*abilityGrowthRate(career.dri);
+ const inc=Math.max(0,Math.min(wanted,policy.dayCap,policy.yearCap-used,num(cfg.scoreMax)-career.dri));
  career.dri+=inc;
  ledger[year]=used+inc;
  return inc;
@@ -9067,10 +9113,12 @@ function abilityPolicyHtml(c){
 function abilityPolicyGuideHtml(c){
  const p=c.growthPolicy,table=(heads,rows)=>'<div class="tablewrap">'+tbl(heads.map(t=>({t})),rows)+'</div>';
  const steps=rows=>(rows||[]).map(x=>x.min+'회 이상: '+x.value).join(' · ');
+ const dribble=abilityDribbleGrowthForDate(c,c.dribbleGrowth?.effectiveFrom);
  return abilityPolicyHtml(c)+
  '<h3>기록지 기반 BASE 성장</h3><p>'+c.initialSkills.careerStartYear+'년부터 실제 기록을 시간순으로 다시 계산합니다. 시즌마다 초기화하지 않습니다. SHO '+c.initialSkills.fallbackSho+' / PAS '+c.initialSkills.fallbackPas+'로 시작하고 SoccerBee 초기값과 유효 재측정을 반영합니다.</p>'+
  table(['항목','현재 적용 요율'],[['득점 → SHO','1골당 '+c.goalPerGoal],['도움 → PAS',steps(c.assistSteps)],['선방 → DEF',steps(c.saveSteps)],['유효슛 → SHO',c.teamRecords.sot.rate+' / 일자 기본 상한 '+c.teamRecords.sot.cap],['키패스 → PAS',c.teamRecords.keyPass.rate+' / 일자 기본 상한 '+c.teamRecords.keyPass.cap],['수비성공 → DEF',c.teamRecords.defSuccess.rate+' / 일자 기본 상한 '+c.teamRecords.defSuccess.cap],['MOM','PAC 제외 각 축 '+c.mom.firstSeasonBonus.sho+' · 성장 완화 적용']])+
  '<p>경기 기록 성장 = 해당 축 기록 가산 × 승점 배율 × 현재 능력 성장률 × FORM 성장 배율. 출석은 별도로 실제 명단 출석일당 한 번 반영하고, 각 능력치의 연간 출석 기여는 '+p.attendanceAxisCap+'점을 넘지 않습니다. 드리블 성공은 1회당 '+DRIBBLE_GROWTH.perSuccess+'점에 DRI 성장률을 적용한 뒤 같은 경기일 최대 '+DRIBBLE_GROWTH.dayCap+'점, 1~12월 최대 '+DRIBBLE_GROWTH.yearCap.toFixed(2)+'점을 BASE DRI에 더합니다. 예를 들어 성장률 1배에서 하루 3회는 +0.06점, 5회는 +0.08점입니다. 승점·FORM 배율은 드리블에 적용하지 않습니다. 공식 출석이 없는 활동 기록에 출석 보너스를 주지 않습니다. 기록 가산은 초기에도 반영하지만 '+p.minimumMatches+'경기 전 평가는 잠정입니다.</p>'+
+ (dribble===DRIBBLE_GROWTH?'':'<p>'+esc(dribble.effectiveFrom)+' 이후 경기에는 드리블 성공당 '+dribble.perSuccess+'점, 경기일 최대 '+dribble.dayCap+'점, 연간 최대 '+dribble.yearCap.toFixed(2)+'점의 새 요율이 적용됩니다. 이전 경기에는 위의 기본 요율을 적용합니다.</p>')+
  table(['축','출석 1일 기본 가산','연간 출석 기여 한도'],['pac','sho','pas','dri','def','phy'].map(k=>[k.toUpperCase(),c.attendance[k],c.attendance[k]>0?p.attendanceAxisCap:0]))+
  '<h3>최근 실제 출전 '+c.form.window+'경기 FORM</h3><p>경기일 5회가 아니라 실제 경기ID '+c.form.window+'개를 사용합니다. 최소 '+p.minimumMatches+'경기 이후 최근 '+c.form.window+'경기와 그 직전 최대 '+p.baselineGames+'경기(최소 '+p.minimumBaseline+'경기)를 비교합니다. 최근 가중치는 35/25/20/12/8%입니다. 과거 경기당 평균 '+p.smoothingMatches+'경기 분량을 섞어 적은 표본의 우연을 완화합니다.</p>'+
  '<p>SHO 흐름은 득점 40%·유효슛 60%, PAS 흐름은 도움 40%·키패스 60%, 필드 DEF 흐름은 수비성공으로 봅니다. 역할 비중은 PV 55/30/15, AL 35/35/30, FS 15/25/60%입니다. 골키퍼는 선방률 70%·15분당 실점 30%이며 선방·실점·시간과 두 기간 합계 '+p.minimumKeeperShots+'회 이상 상대 유효슛을 확인합니다.</p>'+
