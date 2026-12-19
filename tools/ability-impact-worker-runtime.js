@@ -17,43 +17,28 @@ function impactPeriod(cutoff){
 
 function runAbilityBaseline(cutoff,progress){
  const {year,half}=impactPeriod(cutoff),players=abilityPlayers({year,end:cutoff});
- const rows=players.map((player,index)=>{
+ const activeLookup=soccerBeeActiveAbilityBaseMap;
+ soccerBeeActiveAbilityBaseMap=soccerBeeAbilityBaseMap;
+ try{
+  const rows=players.map((player,index)=>{
+   auditEvents=[];auditCurrent=null;
+   const result=playerAbilityRecordAtDate(player,year,half,cutoff);
+   progress(index+1,players.length);
+   return {player,position:result.position,skills:result.career,display:result.display,
+    base:result.baseOvrRaw,current:result.currentOvrRaw,baseDisplay:result.baseOvr,currentDisplay:result.currentOvr,
+    form:{modifier:result.form.modifier,ready:result.form.ready===true,reason:result.form.reason||''},
+    measurementDates:result.measurementDates};
+  });
+  return {cutoff,year,half,activeModel:'v1',rows};
+ }finally{
+  soccerBeeActiveAbilityBaseMap=activeLookup;
   auditEvents=[];auditCurrent=null;
-  const result=playerAbilityRecordAtDate(player,year,half,cutoff);
-  progress(index+1,players.length);
-  return {player,position:result.position,skills:result.career,display:result.display,
-   base:result.baseOvrRaw,current:result.currentOvrRaw,baseDisplay:result.baseOvr,currentDisplay:result.currentOvr,
-   form:{modifier:result.form.modifier,ready:result.form.ready===true,reason:result.form.reason||''},
-   measurementDates:result.measurementDates};
- });
- auditEvents=[];auditCurrent=null;
- return {cutoff,year,half,activeModel:'v1',rows};
-}
-
-function impactV2Adapter(history,cutoff){
- const latest=history.findLast(row=>row.date<=cutoff);
- if(!latest)return null;
- const daily=new Map(history.map(row=>[row.date,row]));
- const result={date:'',measured:false,index:{},metricScores:{},measurementDates:{},coverage:{},raw:null};
- for(const axis of impactAxes){
-  result[axis]=latest[axis];
-  const date=latest.evaluationStatus[axis].scoreDate;
-  if(!date)continue;
-  const day=daily.get(date),weights=day.effectiveWeights[axis];
-  result.measurementDates[axis]=date;
-  result.metricScores[axis]=Object.fromEntries(Object.keys(weights).map(key=>[key,day.metricScores[key]]));
-  result.index[axis]=Object.entries(weights).reduce((sum,[key,weight])=>sum+day.metricScores[key]*weight,0);
-  result.coverage[axis]=day.measurementCoverage[axis];
-  if(date>result.date)result.date=date;
-  result.measured=true;
  }
- result.partial=impactAxes.some(axis=>result[axis]==null);
- return result;
 }
 
 function impactReplay(player,year,half,cutoff,measurementLookup,newRate){
- const previousLookup=soccerBeeAbilityBaseMap,previousRate=abilityDribbleGrowthForDate;
- soccerBeeAbilityBaseMap=measurementLookup;
+ const previousLookup=soccerBeeActiveAbilityBaseMap,previousRate=abilityDribbleGrowthForDate;
+ soccerBeeActiveAbilityBaseMap=measurementLookup;
  abilityDribbleGrowthForDate=(_cfg,date)=>previousRate(newRate?{dribbleGrowth:DRIBBLE_GROWTH_RECOMMENDED}:{},date);
  auditEvents=[];auditCurrent=null;
  try{
@@ -69,7 +54,7 @@ function impactReplay(player,year,half,cutoff,measurementLookup,newRate){
    other:Object.fromEntries(auditAxes.map(axis=>[axis,result.career[axis]-result.measurementBase[axis]-result.retestGrowth[axis]-(axis==='dri'?dribble:0)]))
   };
  }finally{
-  soccerBeeAbilityBaseMap=previousLookup;abilityDribbleGrowthForDate=previousRate;
+  soccerBeeActiveAbilityBaseMap=previousLookup;abilityDribbleGrowthForDate=previousRate;
   auditEvents=[];auditCurrent=null;
  }
 }
@@ -131,14 +116,11 @@ function impactWarnings(row,issues,scoreMax){
 }
 
 function runAbilityImpact(cutoff,progress=()=>{}){
- const {year,half}=impactPeriod(cutoff),start=abilityCareerStartDate();
+ const {year,half}=impactPeriod(cutoff);
  const players=abilityPlayers({year,end:cutoff}),cfg=abilityConfig();
  const canonical=soccerBeeCanonicalPlayerMap(),inputIssues=impactInputIssues(cutoff,canonical);
  const v2=cfg.soccerbee.v2||{},engine=self.GGFCSoccerBeeV2Preview;
- const histories=new Map(engine.evaluate((DB.soccerbee||[]).map(row=>({...row,date:normDate(row.date)})),{
-  dayRows:soccerBeeDayRows,existingCriteria:cfg.soccerbee.criteria,previewCriteria:v2.criteria,
-  weights:v2.weights,resolvePlayer:name=>canonical[normalizePlayerMatchKey(name)]||'',startDate:start,cutoffDate:cutoff
- }).map(row=>[row.player,row]));
+ const histories=new Map(soccerBeeV2Histories(v2,cutoff).map(row=>[row.player,row]));
  const v1Native=soccerBeeAbilityBaseMap,v1Cache=new Map();
  const v1Lookup=date=>{
   if(!v1Cache.has(date))v1Cache.set(date,v1Native(date));
@@ -148,7 +130,7 @@ function runAbilityImpact(cutoff,progress=()=>{}){
   const preview=histories.get(player),history=preview?.history||[],measurementsByDate=new Map();
   const v2Lookup=date=>{
    if(!measurementsByDate.has(date)){
-    const value=impactV2Adapter(history,date);
+    const value=soccerBeeV2MeasurementAtDate(history,date);
     measurementsByDate.set(date,value?{[player]:value}:{});
    }
    return measurementsByDate.get(date);

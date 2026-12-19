@@ -271,6 +271,9 @@ const GGFC = (() => {
     if(!admin||!canEdit()||!state.user?.uid||!dataRef)throw new Error('관리자 인증과 서버 연결을 확인해 주세요.');
     if(state.dirty||state.saving||state.busy||editLease||hasSettingsDraft()||window.GGFCThumbnail?.dirty||window.GGFCOperator?.pending)throw new Error('다른 설정의 미저장 변경을 먼저 처리해 주세요.');
     const expected=state.revision,uid=state.user.uid,generation=state.authGeneration;
+    if(section==='soccerbee-live'&&draft?.model==='v2'&&draft.baseline?.revision!==expected){
+      throw new Error('공유 기록이 바뀌었습니다. 최신 V1 기준값을 다시 백업해 주세요.');
+    }
     const latestDate=verifiedRecords().matches.reduce((latest,m)=>{const date=normDate(m.date);return date>latest?date:latest;},'');
     const prepare=window.GGFCAbilityModelAdmin.prepareSave;
     if(!prepare(section,draft,DB.settings?.ability,latestDate))return false;
@@ -700,10 +703,10 @@ const GGFC = (() => {
     if(Number(state.latest?.meta?.revision)>expected)receive(state.latest);
     return {message:'정규리그와 챔스 통합 저장 완료'};
   }
-  return {saveAbilityModelSection,commitMixedImport,prepareMixedLeague,tournamentStorageContext,publicCounterContext,matchCounterDefaults,get recordStatus(){
+  return {saveAbilityModelSection,commitMixedImport,prepareMixedLeague,tournamentStorageContext,publicCounterContext,matchCounterDefaults,get recordRevision(){return state.revision;},get recordStatus(){
     const offline=navigator.onLine===false;
     if(state.ready)return offline||state.error||!state.connected||!state.serverSeen?'cached':'ready';
     return offline?'offline':state.error?'unavailable':'loading';
   },get editing(){return editLease||hasSettingsDraft()||hasAbilityModelDraft()||!!window.GGFCThumbnail?.dirty||!!window.GGFCOperator?.pending;},get authorized(){return state.authorized;},get pending(){return state.dirty||state.saving||state.busy>0;},canEdit,adminPasswordStatus,changeAdminPassword,get passwordChanging(){return passwordBusy;},normalizeDB,split,merge,transformKeys,refreshUI,start,markChanged,flush,receive,reload,resumeAfterAppearanceDraft,signIn,loginOrLogout,closeLogin,togglePassword};
 })();
-window.GGFC_VERSION='3.25.132';
+window.GGFC_VERSION='3.25.133';

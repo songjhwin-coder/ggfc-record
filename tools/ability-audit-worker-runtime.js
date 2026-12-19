@@ -129,6 +129,12 @@ function auditRun(player,cutoff){
   issues:verifiedRecords().issues,teamIssues:teamPlayerRecordLinks().issues,
   metricLabels:Object.fromEntries(Object.keys(cfg.soccerbee.criteria).map(k=>[k,abilityMetricLabel(k)]))};
 }
+function loadAuditSoccerBeeModel(url){
+ if(self.GGFCSoccerBeeV2Preview)return;
+ const module=new URL(url,self.location.href),allowed=new URL('ggfc-soccerbee-v2.js',self.location.href);
+ if(module.origin!==allowed.origin||module.pathname!==allowed.pathname||!/^\?v=[a-f0-9]{16}$/.test(module.search))throw Error('SoccerBee V2 계산 파일을 확인해 주세요.');
+ importScripts(module.href);
+}
 self.onmessage=e=>{
  try{
   const m=e.data;
@@ -137,11 +143,7 @@ self.onmessage=e=>{
   if(m.type==='rows'){if(m.key==='liveCounterTeamPlayerRecords'){liveCounterTeamPlayerRecords.push(...m.rows);return;}const root=m.settings?DB.settings:DB;(root[m.key]||=([])).push(...m.rows);return;}
   if(m.type==='impact'||m.type==='baseline'){
    const compare=m.type==='impact';
-   if(compare&&!self.GGFCSoccerBeeV2Preview){
-    const module=new URL(m.v2Url,self.location.href),allowed=new URL('ggfc-soccerbee-v2.js',self.location.href);
-    if(module.origin!==allowed.origin||module.pathname!==allowed.pathname||!/^\?v=[a-f0-9]{16}$/.test(module.search))throw Error('SoccerBee V2 계산 파일을 확인해 주세요.');
-    importScripts(module.href);
-   }
+   if(compare)loadAuditSoccerBeeModel(m.v2Url);
    const source=DB;
    // Existing getters normalize settings in memory. Keep those changes inside the replay.
    DB=structuredClone(source);
@@ -153,6 +155,7 @@ self.onmessage=e=>{
    return;
   }
   if(m.type==='run'){
+   if(DB.settings?.ability?.modelSettings?.liveSoccerBee?.model==='v2')loadAuditSoccerBeeModel(m.v2Url);
    auditEvents=[];auditDays=[];const start=performance.now();auditReport=auditRun(m.player,m.cutoff);
    const {events,result,issues,teamIssues,...meta}=auditReport;
    const axisTotals=Object.fromEntries(auditAxes.map(k=>[k,events.reduce((s,e)=>{for(const row of e.steps){s.up+=Math.max(0,row.delta[k]);s.down+=Math.min(0,row.delta[k]);}return s;},{up:0,down:0})]));

@@ -2648,6 +2648,11 @@ function abilityConfig(){
     config.soccerbee.activeModel='v1';
     config.soccerbee.v2=deepClone(saved.v2);
   }
+  const live=a.modelSettings?.liveSoccerBee,engine=globalThis.GGFCSoccerBeeV2Preview;
+  config.soccerbee.activeModel=live?.schemaVersion===1&&live.model==='v2'&&engine&&
+    live.plan?.weights&&!engine.validateWeights(live.plan.weights)?'v2':'v1';
+  if(config.soccerbee.activeModel==='v2')config.soccerbee.livePlan=deepClone(live.plan);
+  else delete config.soccerbee.livePlan;
   if(saved?.dribble?.policy){
     config.dribbleGrowth=deepClone(saved.dribble.policy);
     config.dribbleGrowthHistory=deepClone(saved.dribble.history||[]);
@@ -2671,6 +2676,8 @@ function abilityConfigSet(cfg){
     config.soccerbee.v2=deepClone(previous.soccerbee.v2);
     config.soccerbee.activeModel='v1';
   }
+  // The administrator's separate release transaction owns the operational model.
+  delete config.soccerbee.livePlan;
   ensureAbilityData().config=config;
   if(renderCalculationCache){renderCalculationCache.config=null;renderCalculationCache.ability=null;}
 }
@@ -2857,9 +2864,9 @@ function soccerBeeOnlyScores(evaluation){
 }
 function soccerBeeOnlyHtml(player,cutoff,evaluation){
   const key=normalizePlayerMatchKey(player);
-  const e=evaluation===undefined?Object.values(soccerBeeAbilityBaseMap(cutoff)).find(r=>normalizePlayerMatchKey(r.player)===key):evaluation;
+  const e=evaluation===undefined?Object.values(soccerBeeActiveAbilityBaseMap(cutoff)).find(r=>normalizePlayerMatchKey(r.player)===key):evaluation;
   const values=soccerBeeOnlyScores(e);
-  return '<article class="sb-only-player" data-sb-player="'+esc(player)+'"><header><b>'+esc(player)+'</b><small>'+(e?esc(e.date)+' 측정':'미측정')+'</small></header><dl>'+Object.entries(values).map(([k,v])=>'<div><dt>'+k.toUpperCase()+'</dt><dd>'+(v===null?'—':v.toFixed(1))+'</dd><small>'+esc(e?.measurementDates?.[k]||'미측정')+'</small></div>').join('')+'</dl>'+(!e?'<small>측정 데이터가 없어 초기값을 표시하지 않습니다.</small>':'')+'</article>';
+  return '<article class="sb-only-player" data-sb-player="'+esc(player)+'"><header><b>'+esc(player)+'</b><small>'+(e?.date?esc(e.date)+' 측정':e?'평가 보류':'미측정')+'</small></header><dl>'+Object.entries(values).map(([k,v])=>'<div><dt>'+k.toUpperCase()+'</dt><dd>'+(v===null?'—':v.toFixed(1))+'</dd><small>'+esc(e?.measurementDates?.[k]||(e?.evaluationStatus?'평가 보류':'미측정'))+'</small></div>').join('')+'</dl>'+(!e?'<small>측정 데이터가 없어 초기값을 표시하지 않습니다.</small>':'')+'</article>';
 }
 function soccerBeeAbilityBaseMap(cutoff){
  const cfg=abilityConfig().soccerbee||{},weightCfg=cfg.weights||{},canonical=soccerBeeCanonicalPlayerMap(),out={},keys=['pac','dri','def','phy'];
@@ -2878,6 +2885,48 @@ function soccerBeeAbilityBaseMap(cutoff){
  for(const k of keys){const valid=Object.fromEntries(Object.entries(out).filter(([,r])=>Number.isFinite(r[k])));const p=soccerBeeRelativePercentiles(valid,k);for(const n of Object.keys(valid))out[n].relativePercentile[k]=p[n]??null;}
  return out;
 }
+// Preserve the existing measurement interface for initial values and retest events.
+function soccerBeeV2MeasurementAtDate(history,cutoff){
+ const latest=history.findLast(row=>!cutoff||row.date<=cutoff);
+ if(!latest)return null;
+ const result={player:latest.player,date:'',measured:false,index:{},metricScores:{},measurementDates:{},coverage:{},
+  relativePercentile:{},evaluationStatus:latest.evaluationStatus};
+ for(const axis of ['pac','dri','def','phy']){
+  const date=latest.evaluationStatus[axis].scoreDate;
+  if(!date)continue;
+  const day=history.find(row=>row.date===date),weights=day.effectiveWeights[axis];
+  result[axis]=latest[axis];
+  result.measurementDates[axis]=date;
+  result.metricScores[axis]=Object.fromEntries(Object.keys(weights).map(key=>[key,day.metricScores[key]]));
+  result.index[axis]=Object.entries(weights).reduce((sum,[key,weight])=>sum+day.metricScores[key]*weight,0);
+  result.coverage[axis]=day.measurementCoverage[axis];
+  if(date>result.date)result.date=date;
+  result.measured=true;
+ }
+ result.partial=['pac','dri','def','phy'].some(axis=>!Number.isFinite(result[axis]));
+ return result;
+}
+function soccerBeeV2Histories(plan,cutoff=''){
+ const engine=globalThis.GGFCSoccerBeeV2Preview,canonical=soccerBeeCanonicalPlayerMap(),start=abilityCareerStartDate();
+ if(cutoff&&cutoff<start)return [];
+ return engine.evaluate((DB.soccerbee||[]).map(row=>({...row,date:normDate(row.date)})),{
+  dayRows:soccerBeeDayRows,existingCriteria:abilityConfig().soccerbee.criteria,previewCriteria:plan.criteria,
+  weights:plan.weights,resolvePlayer:name=>canonical[normalizePlayerMatchKey(name)]||'',startDate:start,cutoffDate:cutoff
+ });
+}
+function soccerBeeActiveAbilityBaseMap(cutoff){
+ const cfg=abilityConfig().soccerbee;
+ if(cfg.activeModel!=='v2')return soccerBeeAbilityBaseMap(cutoff);
+ const limit=normDate(cutoff||''),cache=renderCalculationCache;
+ const histories=cache?(cache.soccerBeeV2Histories??=soccerBeeV2Histories(cfg.livePlan)):soccerBeeV2Histories(cfg.livePlan,limit);
+ const out=Object.fromEntries(histories.map(row=>[row.player,soccerBeeV2MeasurementAtDate(row.history,limit)]).filter(([,row])=>row));
+ for(const axis of ['pac','dri','def','phy']){
+  const valid=Object.fromEntries(Object.entries(out).filter(([,row])=>Number.isFinite(row[axis])));
+  const reference=soccerBeeRelativePercentiles(valid,axis);
+  for(const player of Object.keys(valid))valid[player].relativePercentile[axis]=reference[player];
+ }
+ return out;
+}
 function abilityCareerStartYear(){
   const init=(abilityConfig().initialSkills||{}), y=Math.floor(num(init.careerStartYear)||2026);
   return Math.max(2000,Math.min(2100,y));
@@ -2894,7 +2943,7 @@ function soccerBeeInitialProfile(player,cutoff){
   // Use only eligible measurements. First measurements after participation apply on their own date.
   const baselineRows=rows.filter(r=>normDate(r.date)<=start);
   const row=baselineRows.length?baselineRows[baselineRows.length-1]:null;
-  const evaluation=row?((soccerBeeAbilityBaseMap(normDate(row.date))||{})[player]||null):null;
+  const evaluation=row?((soccerBeeActiveAbilityBaseMap(normDate(row.date))||{})[player]||null):null;
   const retests=row
     ? rows.filter(r=>normDate(r.date)>normDate(row.date))
     : rows.filter(r=>normDate(r.date)>=start);
@@ -3138,7 +3187,7 @@ function playerAbilityRecordAtDate(player,year,half,cutoffDate,includeCarry=true
   events.forEach(ev=>{
     const beforeEvent={...career};
     if(ev.type==='sb'){
-      const cur=(soccerBeeAbilityBaseMap(ev.date)||{})[player];if(!cur)return;
+      const cur=(soccerBeeActiveAbilityBaseMap(ev.date)||{})[player];if(!cur)return;
       for(const k of sbKeys){
         if(!Number.isFinite(cur[k])||cur.measurementDates[k]!==ev.date)continue;
         let delta;
@@ -3619,7 +3668,7 @@ function renderAbility(){
   const allNames=new Set();activeCmps.forEach(cmp=>abilityPlayers(cmp.info).forEach(p=>allNames.add(p)));
   const draftNames=draftPlayerNameSet(abilityYear);
   const latestSb=Object.fromEntries(Object.entries(soccerBeeLatestMap(selectedDate||'')).filter(([name])=>draftPlayerVisible(name,draftNames)));
-  const validSb=soccerBeeAbilityBaseMap(selectedDate||'');
+  const validSb=soccerBeeActiveAbilityBaseMap(selectedDate||'');
   const measured=[...allNames].filter(p=>validSb[p]?.measured).length, unassessed=allNames.size-measured;
   if($("#abilityKpis")){
     const cards=selectedDate?[
@@ -3695,7 +3744,7 @@ function renderAbility(){
     ? '적용 원칙: <b>선수명단 DB 이름 매칭 → '+esc(selectedDate)+' 이하의 측정값 중 축별 최신 유효 평가 적용</b>. 선택 날짜 이후 측정값은 조회 능력치에 반영하지 않습니다.'
     : '적용 원칙: <b>선수명단 DB 이름 매칭 → 축별 최신 유효 일자 평가 → 누적 경기 성장과 재측정 변화 적용</b>. 엑셀에 남아 있는 이전 기록만 History로 표시하며, 엑셀에서 삭제한 기록은 재업로드 시 제거됩니다.';
   const sbRows=Object.values(latestSb).sort((a,b)=>String(a.player).localeCompare(String(b.player),"ko"));
-  const sbEval=soccerBeeAbilityBaseMap(selectedDate||'');
+  const sbEval=soccerBeeActiveAbilityBaseMap(selectedDate||'');
   const onlyRoot=$('#soccerbeeOnlySummary');if(onlyRoot)onlyRoot.innerHTML=!admin?'':sbRows.length?sbRows.map(r=>soccerBeeOnlyHtml(r.player,selectedDate||'',sbEval[r.player])).join(''):'<p class="empty">선택 기준일까지 사커비 측정 기록이 없습니다.</p>';
   if($("#soccerbeeStatusTable"))$("#soccerbeeStatusTable").innerHTML=sbRows.length?tbl([
     {t:"선수"},{t:"측정일"},{t:"경기순번"},{t:"출전시간(분)"},{t:"거리(km)"},{t:"SB PAC",n:1},{t:"SB DRI",n:1},{t:"SB DEF",n:1},{t:"SB PHY",n:1},{t:"참고 백분위",n:1},{t:"에너지점수",n:1},{t:"DPM",n:1},{t:"활동범위(%)",n:1},{t:"평균속도(km/h)",n:1},{t:"최고속도(km/h)",n:1},
@@ -7485,7 +7534,7 @@ function renderActiveView(v,options={}){
   mobilePageSwipe?.rendered(next);
 }
 // Analysis assets are requested only by an administrator opening this menu.
-const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=1314afc1ca9451e2',css:'assets/ggfc-ability-audit.css?v=72a03a01743cd72e',worker:'assets/ggfc-ability-audit-worker.js?v=b869cbb85ddddaf5'};
+const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=ea770180c492b4b9',css:'assets/ggfc-ability-audit.css?v=72a03a01743cd72e',worker:'assets/ggfc-ability-audit-worker.js?v=d6c18e5c3a8dbddb'};
 let abilityAuditLoader=null;
 function renderAbilityAudit(){
  const root=document.getElementById('abilityAuditRoot');
@@ -7520,7 +7569,7 @@ function withRenderCalculationCache(render){
   if(renderCalculationCache)return render();
   const previous=renderCalculationCache,oldDate=normDate,oldName=normalizePlayerMatchKey;
   const oldRoster=selectPlayerRoster,oldHalf=abilityHalfInfo,oldMatches=abilityMatches,oldAbility=playerAbilityRecordAtDate;
-  const oldCanonical=soccerBeeCanonicalPlayerMap,oldSbBase=soccerBeeAbilityBaseMap,oldSbLatest=soccerBeeLatestMap;
+  const oldCanonical=soccerBeeCanonicalPlayerMap,oldSbBase=soccerBeeAbilityBaseMap,oldSbLatest=soccerBeeLatestMap,oldActiveSb=soccerBeeActiveAbilityBaseMap;
   const oldLinks=teamPlayerRecordLinks,oldSlump=slumpAppearanceData,oldSaves=playerSaveRows;
   const oldProfile=playerOvrProfile,oldGoal=analysisGoalLookup,oldPerformance=explicitPerformanceRows,oldChemMatches=chemMatches;
   const oldForm=abilityPerformanceForm;
@@ -7589,6 +7638,7 @@ function withRenderCalculationCache(render){
   };
   soccerBeeCanonicalPlayerMap=memoArgs(oldCanonical);
   soccerBeeAbilityBaseMap=memoArgs(oldSbBase);
+  soccerBeeActiveAbilityBaseMap=memoArgs(oldActiveSb);
   soccerBeeLatestMap=memoArgs(oldSbLatest);
   teamPlayerRecordLinks=memoArgs(oldLinks);
   slumpAppearanceData=memoArgs(oldSlump);
@@ -7597,7 +7647,7 @@ function withRenderCalculationCache(render){
   finally{
    renderCalculationCache=previous;normDate=oldDate;normalizePlayerMatchKey=oldName;
    selectPlayerRoster=oldRoster;abilityHalfInfo=oldHalf;abilityMatches=oldMatches;playerAbilityRecordAtDate=oldAbility;
-   soccerBeeCanonicalPlayerMap=oldCanonical;soccerBeeAbilityBaseMap=oldSbBase;soccerBeeLatestMap=oldSbLatest;
+   soccerBeeCanonicalPlayerMap=oldCanonical;soccerBeeAbilityBaseMap=oldSbBase;soccerBeeLatestMap=oldSbLatest;soccerBeeActiveAbilityBaseMap=oldActiveSb;
    teamPlayerRecordLinks=oldLinks;slumpAppearanceData=oldSlump;playerSaveRows=oldSaves;
    abilityPerformanceForm=oldForm;playerOvrProfile=oldProfile;analysisGoalLookup=oldGoal;explicitPerformanceRows=oldPerformance;chemMatches=oldChemMatches;
   }
@@ -9130,6 +9180,12 @@ function abilityPolicyGuideHtml(c){
 }
 function abilityPolicySoccerbeeHtml(c){
  const sb=c.soccerbee,table=(heads,rows)=>'<div class="tablewrap">'+tbl(heads.map(t=>({t})),rows)+'</div>';
+ if(sb.activeModel==='v2'){
+  const names={highAccelPerMin:'분당 고강도 가속',decelPerMin:'분당 감속',highDecelPerMin:'분당 고강도 감속'};
+  return '<h3>SoccerBee V2 · 유효 측정 유지</h3><p>유효 지표가 2개 이상이고 가중치 합이 70% 이상인 축을 평가합니다. 최근 측정이 기준을 충족하지 않으면 마지막 유효값을 유지합니다. 유효 이력이 없는 축은 기존 미측정 초기값을 적용합니다.</p><p>측정 지수 0~100점을 68~87점으로 환산합니다. 재측정 변화에는 기존 배율 '+sb.retestMultiplier+'를 적용합니다. 에너지점수는 참고 기록으로 표시합니다.</p>'+
+   table(['축','측정 지표와 비중'],Object.entries(sb.livePlan.weights).map(([axis,weights])=>[axis.toUpperCase(),
+    Object.entries(weights).map(([metric,weight])=>esc(names[metric]||abilityMetricLabel(metric))+' '+Number((weight*100).toFixed(2))+'%').join(' · ')]));
+ }
  return '<h3>SoccerBee · 유효 측정 유지</h3><p>연 2~3회 측정해도 새 측정 전까지 마지막 유효 기준을 유지합니다. 미측정 축은 '+Object.entries(c.unassessed).map(([k,v])=>k.toUpperCase()+' '+v+'P').join(' · ')+'입니다. 첫 유효 측정은 해당 축의 초기값만 교체하고 경기 성장분은 유지합니다. 재측정 변화 = (새 평가 − 직전 유효 평가) × '+sb.retestMultiplier+'.</p><p>고정 기준표로 0~100 지수를 계산한 뒤 '+sb.abilityMin+'~'+sb.abilityMax+'로 환산합니다. 측정하지 않았다는 이유로 감점하지 않습니다. 업로드 파일에 없는 측정은 기존 업로드 정책대로 제거되므로 유지할 이력을 함께 포함하세요.</p><p>에너지점수는 참고 기록이며 능력치 평가에서 제외됩니다.</p>'+
  table(['축','측정 지표와 비중'],Object.entries(sb.weights).map(([k,w])=>[k.toUpperCase(),abilityWeightText(w)]))+
  '<details><summary>SoccerBee 원본 기준표</summary>'+table(['지표',...sb.scorePoints.map(x=>x+'점')],Object.entries(sb.criteria).filter(([k])=>k!=='energy').map(([k,v])=>[abilityMetricLabel(k),...v]))+'</details>';

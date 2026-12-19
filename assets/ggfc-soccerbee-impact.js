@@ -1,4 +1,4 @@
-/* Administrator-only comparison. Source data is read only and never saved. */
+/* Administrator comparison, V1 backup, and operational model control. */
 window.GGFCAbilityImpact=(()=>{
  'use strict';
  const axes=['pac','dri','def','phy','sho','pas'];
@@ -17,7 +17,7 @@ window.GGFCAbilityImpact=(()=>{
   return (rounded>0?'+':'')+number(rounded);
  };
  const label=key=>({highAccelPerMin:'분당 고강도 가속',decelPerMin:'분당 감속',highDecelPerMin:'분당 고강도 감속'})[key]||abilityMetricLabel(key);
- let job=null,report=null,reportKey='';
+ let job=null,report=null,reportKey='',activationBackup=null,savingModel=false;
 
  function snapshot(){
   const records=Object.fromEntries(recordKeys.map(key=>[key,DB[key]||[]]));
@@ -31,10 +31,16 @@ window.GGFCAbilityImpact=(()=>{
   const host=root(),run=host?.querySelector('[data-impact-run]'),cancel=host?.querySelector('[data-impact-cancel]');
   const backup=host?.querySelector('[data-impact-backup]');
   const cutoff=host?.querySelector('#impactReviewDate');
-  if(run)run.disabled=!!job;
-  if(backup)backup.disabled=!!job;
+  const activate=host?.querySelector('[data-model-activate]'),restore=host?.querySelector('[data-model-restore]');
+  const model=abilityConfig().soccerbee.activeModel,canSave=allowed()&&GGFC.canEdit()&&!GGFC.pending&&!GGFC.editing&&!savingModel&&!job;
+  if(run)run.disabled=!!job||savingModel;
+  if(backup)backup.disabled=!!job||savingModel;
   if(cancel)cancel.disabled=!job;
-  if(cutoff)cutoff.disabled=!!job;
+  if(cutoff)cutoff.disabled=!!job||savingModel;
+  if(activate){activate.hidden=model==='v2';activate.disabled=!canSave||!activationBackup||activationBackup.revision!==GGFC.recordRevision;}
+  if(restore){restore.hidden=model!=='v2';restore.disabled=!canSave;}
+  const state=host?.querySelector('[data-model-status]');
+  if(state)state.textContent='현재 운영모델 · '+model.toUpperCase();
  }
 
  function refreshAccess(){
@@ -42,7 +48,7 @@ window.GGFCAbilityImpact=(()=>{
   host.hidden=!allowed();
   if(!allowed()){
    if(job){job.terminate();job=null;}
-   report=null;reportKey='';host.replaceChildren();
+   report=null;reportKey='';activationBackup=null;host.replaceChildren();
    return;
   }
   controls();
@@ -50,6 +56,36 @@ window.GGFCAbilityImpact=(()=>{
 
  function status(message){
   const item=root()?.querySelector('[data-impact-status]');if(item)item.textContent=message;
+ }
+
+ function latestBackupDate(){
+  const today=recordToday(),start=abilityCareerStartDate();
+  return [...verifiedRecords().matches,...(DB.soccerbee||[])].map(row=>normDate(row.date))
+   .filter(date=>date>=start&&date<=today).sort().at(-1)||today;
+ }
+
+ async function changeOperatingModel(model){
+  if(!allowed()||savingModel||job||!GGFC.canEdit()||GGFC.pending||GGFC.editing)return;
+  const baseline=activationBackup;
+  const backupCurrent=()=>baseline&&baseline.revision===GGFC.recordRevision&&GGFC.recordStatus==='ready'&&
+   baseline.cutoff===latestBackupDate()&&baseline.fingerprint===JSON.stringify(snapshot());
+  if(model==='v2'&&!backupCurrent()){
+   activationBackup=null;controls();status('공유 기록 또는 설정이 바뀌었습니다. 최신 기준일로 V1 기준값을 다시 백업해 주세요.');return;
+  }
+  const prompt=model==='v2'?baseline.filename+' 파일이 다운로드된 것을 확인하셨나요? 확인하면 V2가 회원의 기본 SoccerBee 평가모델이 됩니다.':
+   'V1 평가모델로 복원할까요? 현재 저장된 경기·측정 기록으로 능력치를 다시 계산합니다.';
+  if(!confirm(prompt))return;
+  if(model==='v2'&&!backupCurrent()){
+   activationBackup=null;controls();status('최신 V1 기준값을 다시 백업해 주세요.');return;
+  }
+  savingModel=true;controls();status('운영 평가모델을 저장하고 있습니다…');
+  try{
+   const draft=model==='v2'?{model,baseline:{revision:baseline.revision,cutoff:baseline.cutoff,playerCount:baseline.playerCount}}:{model};
+   const saved=await GGFC.saveAbilityModelSection('soccerbee-live',draft);
+   activationBackup=null;
+   if(allowed())status(saved?(model==='v2'?'V2를 회원의 기본 평가모델로 적용했습니다.':'V1 평가모델로 복원했습니다.'):'현재 운영모델과 동일합니다.');
+  }catch(error){if(allowed())status(error.message);}
+  finally{savingModel=false;controls();}
  }
 
  function render(){
@@ -62,10 +98,12 @@ window.GGFCAbilityImpact=(()=>{
    }
    return;
   }
-  const today=recordToday(),start=abilityCareerStartDate();
-  const initial=verifiedRecords().matches.map(row=>normDate(row.date)).filter(date=>date>=start&&date<=today).sort().at(-1)||today;
+  const initial=latestBackupDate();
   host.innerHTML='<header><h3>SOCCERBEE V2 IMPACT REVIEW</h3><span>관리자 시뮬레이션</span></header>'+
-   '<p><strong>V1 운영 · V2 운영 전환 보류</strong> · 분당 가속·감속 기준 검증 중</p>'+
+   '<h4>운영 평가모델</h4><p><strong data-model-status></strong> · V2 분당 지표는 초기 잠정 기준을 적용합니다.</p>'+
+   '<div class="sbi-choices"><button class="btn primary" type="button" data-model-activate>V2 운영 적용</button>'+
+   '<button class="btn" type="button" data-model-restore>V1로 복원</button></div>'+
+   '<p>최신 공유 기록을 받은 상태에서 최신 기준일 '+esc(initial)+'의 V1 백업을 내려받으면 V2를 적용할 수 있습니다. V1 복원은 적용 모델을 전환한 뒤 현재 기록으로 재계산합니다.</p>'+
    '<p>같은 평가일과 기록으로 네 가지 시나리오를 비교합니다. 순위는 CURRENT OVR 원값 기준 공동 순위입니다.</p>'+
    '<div class="sbi-choices"><label for="impactReviewDate">평가일 <input id="impactReviewDate" type="date" min="'+esc(abilityCareerStartDate())+'" max="'+esc(recordToday())+'" value="'+esc(initial)+'"></label>'+
    '<button class="btn primary" type="button" data-impact-run>네 시나리오 비교</button>'+
@@ -78,6 +116,8 @@ window.GGFCAbilityImpact=(()=>{
    const button=event.target.closest('button');if(!button||!allowed())return;
    if(button.hasAttribute('data-impact-run'))run('impact');
    if(button.hasAttribute('data-impact-backup'))run('baseline');
+   if(button.hasAttribute('data-model-activate'))changeOperatingModel('v2');
+   if(button.hasAttribute('data-model-restore'))changeOperatingModel('v1');
    if(button.hasAttribute('data-impact-cancel')&&job){job.terminate();job=null;status('분석을 중단했습니다.');controls();}
    if(button.dataset.impactRow!==undefined&&report){
     const row=report.rows[Number(button.dataset.impactRow)];
@@ -93,11 +133,12 @@ window.GGFCAbilityImpact=(()=>{
  }
 
  function run(mode){
-  if(job||!allowed())return;
+  if(job||savingModel||!allowed())return;
   const host=root(),cutoff=host.querySelector('#impactReviewDate').value;
   if(!cutoff){status('평가일을 입력해 주세요.');return;}
-  const data=snapshot(),fingerprint=JSON.stringify(data),recordStatus=GGFC.recordStatus;
+  const data=snapshot(),fingerprint=JSON.stringify(data),recordStatus=GGFC.recordStatus,revision=GGFC.recordRevision;
   const backup=mode==='baseline';
+  if(backup)activationBackup=null;
   if(!backup){report=null;reportKey='';host.querySelector('[data-impact-output]').replaceChildren();}
   let worker=null;
   const finish=message=>{
@@ -117,10 +158,16 @@ window.GGFCAbilityImpact=(()=>{
     if(result.type!==(backup?'baselineResult':'impactResult'))return;
     if(fingerprint!==JSON.stringify(snapshot()))return finish('기록 또는 설정이 바뀌었습니다. 다시 비교해 주세요.');
     if(backup){
-     const payload={format:'ggfc-ability-baseline',schemaVersion:1,appVersion:window.GGFC_VERSION,recordStatus,
+     const payload={format:'ggfc-ability-baseline',schemaVersion:1,appVersion:window.GGFC_VERSION,recordStatus,recordRevision:revision,
       exportedAt:new Date().toISOString(),ability:data.settings.ability,...result.result};
-     downloadBlob('GGFC_V1_기준값_'+cutoff+'.json',new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'}));
-     return finish(cutoff+' 기준 V1 백업 파일을 내려받았습니다.');
+     const filename='GGFC_V1_기준값_'+cutoff+'.json';
+     downloadBlob(filename,new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'}));
+     const playerCount=payload.rows.length;
+     if(playerCount&&Number.isSafeInteger(revision)&&revision===GGFC.recordRevision&&recordStatus==='ready'&&
+       GGFC.recordStatus==='ready'&&cutoff===latestBackupDate()){
+      activationBackup={filename,cutoff,revision,playerCount,fingerprint};
+     }
+     return finish(cutoff+' 기준 V1 백업 파일을 내려받았습니다.'+(activationBackup?' 저장 위치를 확인한 후 V2를 적용할 수 있습니다.':''));
     }
     report=result.result;reportKey=fingerprint;
     host.querySelector('[data-impact-output]').innerHTML=summary(report);

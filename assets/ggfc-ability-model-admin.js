@@ -1,4 +1,4 @@
-/* Administrator-only SoccerBee preview and dated dribble policies. */
+/* Administrator SoccerBee evaluation settings and dated dribble policies. */
 window.GGFCAbilityModelAdmin=(()=>{
  'use strict';
  const engine=window.GGFCSoccerBeeV2Preview;
@@ -39,6 +39,23 @@ window.GGFCAbilityModelAdmin=(()=>{
 
  function prepareSave(section,draft,ability={},lastCompleted=''){
   const current=savedSettings(ability),config=ability.config||{},model=ability.modelSettings||{};
+  if(section==='soccerbee-live'){
+   const live=model.liveSoccerBee;
+   if(draft?.model==='v1'){
+    if(live?.model!=='v2')return null;
+    return {...ability,modelSettings:{...model,liveSoccerBee:{...live,model:'v1'}}};
+   }
+   if(draft?.model!=='v2')throw new Error('운영 평가모델을 확인해 주세요.');
+   if(live?.model==='v2')return null;
+   const {revision,cutoff,playerCount}=draft.baseline||{};
+   if(!Number.isSafeInteger(revision)||revision<0||!Number.isSafeInteger(playerCount)||playerCount<1||
+     !/^\d{4}-\d{2}-\d{2}$/.test(cutoff||'')||normDate(cutoff)!==cutoff){
+    throw new Error('최신 V1 기준값 백업이 필요합니다.');
+   }
+   const plan=copy(current.v2||newV2());
+   validateV2(plan);
+   return {...ability,modelSettings:{...model,liveSoccerBee:{schemaVersion:1,model:'v2',plan,baseline:{revision,cutoff,playerCount}}}};
+  }
   const saved={...model.saved},previous={...model.previous};
   if(section==='v2'){
    validateV2(draft);
@@ -99,7 +116,8 @@ window.GGFCAbilityModelAdmin=(()=>{
    return;
   }
   const snapshot=DB.settings?.ability;
-  const key=JSON.stringify(savedSettings(snapshot));
+  const operationalModel=abilityConfig().soccerbee.activeModel.toUpperCase();
+  const key=JSON.stringify([savedSettings(snapshot),operationalModel]);
   if(!force&&mounted&&key===mountKey&&dataRef===DB.soccerbee)return;
   const oldPlayer=host.querySelector('#amPlayer')?.value;
   const oldDate=host.querySelector('#amDate')?.value;
@@ -114,8 +132,8 @@ window.GGFCAbilityModelAdmin=(()=>{
   const weights=axes.map(axis=>'<fieldset class="am-axis"><legend>'+axis.toUpperCase()+'</legend>'+Object.keys(engine.WEIGHTS[axis])
    .map(metric=>field(esc(metricLabel(metric))+' <small>%</small>','type="number" min="0" max="100" step="0.01" required data-weight="'+axis+'.'+metric+'" value="'+esc(Number((model.weights?.[axis]?.[metric]*100).toFixed(10))||0)+'"')).join('')+
    '<p data-sum="'+axis+'" class="am-sum"></p></fieldset>').join('');
-  host.innerHTML='<section class="am-card" aria-labelledby="amV2Title"><header><h3 id="amV2Title">SOCCERBEE V2</h3><span class="am-tag">현재 운영모델 · V1</span></header>'+
-   '<p>V2 가중치는 관리자 미리보기에 사용됩니다. 저장해도 회원 능력치는 V1으로 계산됩니다.</p>'+
+  host.innerHTML='<section class="am-card" aria-labelledby="amV2Title"><header><h3 id="amV2Title">SOCCERBEE V2</h3><span class="am-tag">현재 운영모델 · '+operationalModel+'</span></header>'+
+   '<p>이 화면은 V2 비교용 설정을 편집합니다. 회원 적용과 V1 복원은 아래 운영 평가모델에서 관리합니다.</p>'+
    '<div class="am-axes">'+weights+'</div>'+
    '<div class="am-actions">'+button('v2-save','V2 설정 저장',true)+button('v2-reload','저장값 다시 불러오기')+button('v2-default','V2 기본값 복원')+button('v2-restore','이전 V2 설정 복원')+'</div>'+modelTag('v2')+
    '<div class="am-preview am-fields"><label class="am-field"><span>평가모델 미리보기</span><select id="amMode"><option value="v1">V1 기존 평가</option><option value="v2">V2 신규 평가</option></select></label>'+

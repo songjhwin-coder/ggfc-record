@@ -197,7 +197,8 @@ window.GGFCAbilityAudit=(()=>{
     }else{w.postMessage({type:'value',key:item.key,settings:item.settings,value:item.value});await yieldUI();}
    }
    if(!valid())return;message(player+'의 상승·하락 원인을 별도 작업 공간에서 분석 중입니다…');
-   w.postMessage({type:'run',player,cutoff});
+   const v2Url=document.querySelector('script[src*="ggfc-soccerbee-v2.js?v="]')?.src;
+   w.postMessage({type:'run',player,cutoff,v2Url});
   }catch(error){if(valid()){stop();message('분석을 시작하지 못했습니다: '+error.message);}}
  }
  function mixedFormHtml(f){
