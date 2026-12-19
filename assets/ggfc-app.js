@@ -3320,7 +3320,11 @@ function parseSoccerBeeRows(rows){
     action:findSoccerBeeCol(hdr,["가속감속액션","가속감속 액션"]),accel:findSoccerBeeCol(hdr,["가속"]),decel:findSoccerBeeCol(hdr,["감속"]),apm:findSoccerBeeCol(hdr,["APM","APM(c/min)"]),
     highAction:findSoccerBeeCol(hdr,["고강도가속감속액션","고강도 가속감속 액션"]),highAccel:findSoccerBeeCol(hdr,["고강도가속","고강도 가속"]),highDecel:findSoccerBeeCol(hdr,["고강도감속","고강도 감속"]),hapm:findSoccerBeeCol(hdr,["HAPM","HAPM(c/min)"])
   };
-  Object.assign(col,{matchSeq:findSoccerBeeCol(hdr,["경기순번","경기번호"]),minutes:findSoccerBeeCol(hdr,["출전시간","출전시간(분)"]),distanceKm:findSoccerBeeCol(hdr,["거리","거리(km)"])});
+  Object.assign(col,{
+    matchSeq:findSoccerBeeCol(hdr,["경기순번","경기번호"]),
+    minutes:findSoccerBeeCol(hdr,["출전시간","플레이 시간"]),
+    distanceKm:findSoccerBeeCol(hdr,["거리","이동거리"])
+  });
   const missing=Object.entries(col).filter(([k,idx])=>idx<0&&!["energy","matchSeq","minutes","distanceKm"].includes(k)).map(([k])=>k);
   if(missing.length) throw new Error("SoccerBee DB 1행 헤더 중 인식되지 않은 항목이 있습니다: "+missing.join(", "));
   const out=[];
