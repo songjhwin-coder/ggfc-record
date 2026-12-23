@@ -48,6 +48,18 @@ window.GGFCAbilityImpact=(()=>{
   host.querySelectorAll('[data-rebalance-ui] input,[data-rebalance-ui] select').forEach(input=>{input.disabled=!!job||savingModel;});
   const state=host?.querySelector('[data-model-status]');
   if(state)state.textContent='현재 운영모델 · '+model.toUpperCase();
+  const current=host.querySelector('[data-policy-2026-status]');
+  const policySummary=host.querySelector('[data-policy-2026-summary]');
+  const policy=host.querySelector('[data-policy-2026]');
+  if(current)current.textContent=abilityConfig().soccerbee.policy2026?'2026년 1월 1일부터 적용 중':model==='v2'?'이전 V2 기준 적용 중':'V1 운영 중';
+  if(policySummary)policySummary.textContent=abilityConfig().soccerbee.policy2026?
+   'DRI·DEF 측정 환산 68~78점 · 드리블 성공당 0.06 / 경기일 0.24 / 연간 3.00':'현재 운영 설정으로 능력치를 계산합니다.';
+  if(policy){
+   policy.hidden=model!=='v2';policy.disabled=!canSave;
+   policy.textContent=abilityConfig().soccerbee.policy2026?'이전 V2 기준 복원':'2026년 기준 다시 적용';
+  }
+  const backupNow=host.querySelector('[data-policy-2026-backup]');
+  if(backupNow)backupNow.disabled=!!job||savingModel;
  }
 
  function refreshAccess(){
@@ -166,6 +178,19 @@ window.GGFCAbilityImpact=(()=>{
   finally{savingModel=false;controls();}
  }
 
+ async function change2026Policy(){
+  if(!allowed()||savingModel||job||!GGFC.canEdit()||GGFC.pending||GGFC.editing)return;
+  const mode=abilityConfig().soccerbee.policy2026?'legacy':'active';
+  const question=mode==='legacy'?'이전 V2 환산 범위와 드리블 요율로 복원할까요?':'2026년 1월 1일부터 새 기준으로 다시 계산할까요?';
+  if(!confirm(question))return;
+  savingModel=true;controls();status('운영 기준을 저장하고 있습니다…');
+  try{
+   const saved=await GGFC.saveAbilityModelSection('dri-def-2026',{mode});
+   if(allowed())status(saved?(mode==='legacy'?'이전 V2 기준을 복원했습니다.':'2026년 기준을 적용했습니다.'):'현재 운영 기준과 동일합니다.');
+  }catch(error){if(allowed())status(error.message);}
+  finally{savingModel=false;controls();}
+ }
+
  function render(){
   const host=root();if(!host)return;
   refreshAccess();if(host.hidden)return;
@@ -178,7 +203,11 @@ window.GGFCAbilityImpact=(()=>{
    return;
   }
   const initial=latestBackupDate();
-  host.innerHTML='<header><h3>SOCCERBEE V2 IMPACT REVIEW</h3><span>관리자 시뮬레이션</span></header>'+
+  host.innerHTML='<header><h3>선수 능력치 운영 기준</h3><span>SoccerBee V2</span></header>'+
+   '<p><strong data-policy-2026-status></strong></p><p data-policy-2026-summary></p>'+
+   '<div class="sbi-choices"><button class="btn" type="button" data-policy-2026>이전 V2 기준 복원</button>'+
+   '<button class="btn" type="button" data-policy-2026-backup>현재 점수 백업</button></div>'+
+   '<details><summary>고급 비교 및 시험 설정</summary>'+
    '<h4>운영 평가모델</h4><p><strong data-model-status></strong> · V2 분당 지표는 초기 잠정 기준을 적용합니다.</p>'+
    '<div class="sbi-choices"><button class="btn primary" type="button" data-model-activate>V2 운영 적용</button>'+
    '<button class="btn" type="button" data-model-restore>V1로 복원</button></div>'+
@@ -190,13 +219,15 @@ window.GGFCAbilityImpact=(()=>{
    '<button class="btn" type="button" data-impact-cancel>분석 중단</button></div>'+
    '<p>기준값 백업에는 선수별 점수와 현재 능력치 설정이 포함됩니다. 원본 경기·측정 기록은 데이터 관리에서 백업할 수 있습니다.</p>'+
    '<ul class="sbi-legend"><li><b>A</b> V1 · 기존 드리블</li><li><b>B</b> V2 · 기존 드리블</li><li><b>C</b> V1 · 신규 드리블</li><li><b>D</b> V2 · 신규 드리블</li></ul>'+
-   trialPanel()+'<p data-impact-status role="status" aria-live="polite">평가일을 선택해 비교를 시작하세요.</p><div data-impact-output></div>';
+   trialPanel()+'</details><p data-impact-status role="status" aria-live="polite"></p><div data-impact-output></div>';
   host.onclick=event=>{
    const button=event.target.closest('button');if(!button||!allowed())return;
    if(button.hasAttribute('data-impact-run'))run('impact');
    if(button.hasAttribute('data-impact-backup'))run('baseline');
    if(button.hasAttribute('data-model-activate'))changeOperatingModel('v2');
    if(button.hasAttribute('data-model-restore'))changeOperatingModel('v1');
+   if(button.hasAttribute('data-policy-2026'))change2026Policy();
+   if(button.hasAttribute('data-policy-2026-backup'))run('rebalanceBaseline');
    if(button.dataset.rebalanceAction)trialAction(button.dataset.rebalanceAction);
    if(button.hasAttribute('data-impact-cancel')&&job){job.terminate();job=null;status('분석을 중단했습니다.');controls();}
    if(button.dataset.impactRow!==undefined&&report){

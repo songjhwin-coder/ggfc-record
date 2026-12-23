@@ -2645,6 +2645,10 @@ const ABILITY_REBALANCE_PRESET=Object.freeze({
  dribble:Object.freeze({enabled:true,perSuccess:.06,dayCap:.24,yearCap:3,effectiveFrom:'2027-01-01'}),
  defense:Object.freeze({rate:.075,dayCap:.45,effectiveFrom:'2027-01-01',saveMultiplier:1.2})
 });
+const ABILITY_DRI_DEF_2026=Object.freeze({
+ mode:'fromDate',conversionFrom:'2026-01-01',driMax:78,defMax:78,
+ dribble:Object.freeze({enabled:true,perSuccess:.06,dayCap:.24,yearCap:3,effectiveFrom:'2026-01-01'})
+});
 // Scoped by the isolated audit worker while replaying one scenario.
 let abilityRebalanceTrial=null;
 function validateAbilityRebalanceTrial(plan){
@@ -2658,9 +2662,13 @@ function validateAbilityRebalanceTrial(plan){
  if([plan.defense.rate,plan.defense.dayCap,plan.defense.saveMultiplier].some(value=>!Number.isFinite(value)||value<0))return '수비성공 요율·상한과 선방 배율은 0 이상의 숫자여야 합니다.';
  return '';
 }
-function soccerBeeRebalanceRange(axis,date){
- const plan=abilityRebalanceTrial?.conversion;
- if(!plan||!['dri','def'].includes(axis)||(plan.mode==='fromDate'&&date<plan.conversionFrom))return undefined;
+function soccerBeeRebalanceRange(axis,date,model){
+ if(axis!=='dri'&&axis!=='def')return undefined;
+ const trial=abilityRebalanceTrial?.conversion;
+ const live=model!=='v1'&&abilityConfig().soccerbee.policy2026?ABILITY_DRI_DEF_2026:null;
+ const applies=plan=>plan&&(plan.mode==='full'||(date&&date>=plan.conversionFrom));
+ const plan=applies(trial)?trial:applies(live)?live:null;
+ if(!plan)return undefined;
  return {min:68,max:axis==='dri'?plan.driMax:plan.defMax};
 }
 function abilityConfig(){
@@ -2676,6 +2684,7 @@ function abilityConfig(){
     live.plan?.weights&&!engine.validateWeights(live.plan.weights)?'v2':'v1';
   const trialModel=abilityRebalanceTrial?.model;
   if(trialModel==='v1'||trialModel==='v2')config.soccerbee.activeModel=trialModel;
+  config.soccerbee.policy2026=config.soccerbee.activeModel==='v2'&&a.modelSettings?.driDef2026!=='legacy';
   if(config.soccerbee.activeModel==='v2')config.soccerbee.livePlan=deepClone(live?.plan||saved?.v2||config.soccerbee.v2||{});
   else delete config.soccerbee.livePlan;
   if(saved?.dribble?.policy){
@@ -2703,6 +2712,7 @@ function abilityConfigSet(cfg){
   }
   // The administrator's separate release transaction owns the operational model.
   delete config.soccerbee.livePlan;
+  delete config.soccerbee.policy2026;
   ensureAbilityData().config=config;
   if(renderCalculationCache){renderCalculationCache.config=null;renderCalculationCache.ability=null;}
 }
@@ -2871,7 +2881,7 @@ function soccerBeeMetricAbsoluteScore(value,metric){
   return ys[ys.length-1];
 }
 function soccerBeeIndexToAbility(index,axis,date){
-  const c=abilityConfig().soccerbee||{},range=soccerBeeRebalanceRange(axis,date);
+  const c=abilityConfig().soccerbee||{},range=soccerBeeRebalanceRange(axis,date,'v1');
   const lo=range?.min??num(c.abilityMin), hi=range?.max??num(c.abilityMax), p=Math.max(0,Math.min(100,num(index)));
   return lo+(hi-lo)*(p/100);
 }
@@ -3216,7 +3226,7 @@ function playerAbilityRecordAtDate(player,year,half,cutoffDate,includeCarry=true
   events.sort((a,b)=>a.date.localeCompare(b.date)||(a.type==='sb'?-1:1));
   const sbKeys=['pac','dri','def','phy'],lastMeasured=Object.fromEntries(sbKeys.filter(k=>Number.isFinite(sbBase?.[k])).map(k=>[k,sbBase[k]]));
   const measurementDates={...(sbBase?.measurementDates||{})};
-  const lastMeasuredIndex=abilityRebalanceTrial?.conversion?{...sbBase?.index}:null;
+  const lastMeasuredIndex=abilityRebalanceTrial?.conversion||cfg.soccerbee.policy2026?{...sbBase?.index}:null;
   let measured=Object.keys(lastMeasured).length>0,sbDate=measured?normDate(sbBase.date):'';
   events.forEach(ev=>{
     const beforeEvent={...career};
@@ -3226,10 +3236,12 @@ function playerAbilityRecordAtDate(player,year,half,cutoffDate,includeCarry=true
         if(!Number.isFinite(cur[k])||cur.measurementDates[k]!==ev.date)continue;
         let delta;
         if(Number.isFinite(lastMeasured[k])){
-          const range=soccerBeeRebalanceRange(k,ev.date);
+          const range=soccerBeeRebalanceRange(k,ev.date,cfg.soccerbee.activeModel);
           // At the date boundary compare both observations on the same scale.
           // The original score already accumulated before this event is preserved.
-          const reference=lastMeasuredIndex&&range&&!soccerBeeRebalanceRange(k,measurementDates[k])&&Number.isFinite(lastMeasuredIndex[k])
+          const previousRange=range?soccerBeeRebalanceRange(k,measurementDates[k],cfg.soccerbee.activeModel):null;
+          const changedRange=range&&(previousRange?.min!==range.min||previousRange?.max!==range.max);
+          const reference=lastMeasuredIndex&&changedRange&&Number.isFinite(lastMeasuredIndex[k])
             ?range.min+(range.max-range.min)*lastMeasuredIndex[k]/100:lastMeasured[k];
           delta=soccerBeeDeltaValue(cur[k]-reference);retestGrowth[k]+=delta;
         }
@@ -7580,7 +7592,7 @@ function renderActiveView(v,options={}){
   mobilePageSwipe?.rendered(next);
 }
 // Analysis assets are requested only by an administrator opening this menu.
-const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=ea770180c492b4b9',css:'assets/ggfc-ability-audit.css?v=7d12106e52d3279e',worker:'assets/ggfc-ability-audit-worker.js?v=d56e013211cedbc1'};
+const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=ea770180c492b4b9',css:'assets/ggfc-ability-audit.css?v=7d12106e52d3279e',worker:'assets/ggfc-ability-audit-worker.js?v=d5035cf50a17d8ea'};
 let abilityAuditLoader=null;
 function renderAbilityAudit(){
  const root=document.getElementById('abilityAuditRoot');
@@ -9163,9 +9175,13 @@ function validateDribbleGrowthConfig(policy){
  return '';
 }
 function abilityDribbleGrowthForDate(cfg,date){
+ const trial=abilityRebalanceTrial?.growth?.dribble;
+ if(cfg.soccerbee?.policy2026&&date>=ABILITY_DRI_DEF_2026.dribble.effectiveFrom){
+  return trial?.enabled&&date>=trial.effectiveFrom&&!validateDribbleGrowthConfig(trial)?trial:ABILITY_DRI_DEF_2026.dribble;
+ }
  const history=Array.isArray(cfg.dribbleGrowthHistory)?cfg.dribbleGrowthHistory:[];
  let chosen=null;
- for(const policy of [...history,cfg.dribbleGrowth,abilityRebalanceTrial?.growth?.dribble]){
+ for(const policy of [...history,cfg.dribbleGrowth,trial]){
   if(policy&&date>=policy.effectiveFrom&&(!chosen||policy.effectiveFrom>=chosen.effectiveFrom)&&!validateDribbleGrowthConfig(policy))chosen=policy;
  }
  return chosen?.enabled?chosen:DRIBBLE_GROWTH;
@@ -9213,8 +9229,11 @@ function abilityPolicyGuideHtml(c){
  return abilityPolicyHtml(c)+
  '<h3>기록지 기반 BASE 성장</h3><p>'+c.initialSkills.careerStartYear+'년부터 실제 기록을 시간순으로 다시 계산합니다. 시즌마다 초기화하지 않습니다. SHO '+c.initialSkills.fallbackSho+' / PAS '+c.initialSkills.fallbackPas+'로 시작하고 SoccerBee 초기값과 유효 재측정을 반영합니다.</p>'+
  table(['항목','현재 적용 요율'],[['득점 → SHO','1골당 '+c.goalPerGoal],['도움 → PAS',steps(c.assistSteps)],['선방 → DEF',steps(c.saveSteps)],['유효슛 → SHO',c.teamRecords.sot.rate+' / 일자 기본 상한 '+c.teamRecords.sot.cap],['키패스 → PAS',c.teamRecords.keyPass.rate+' / 일자 기본 상한 '+c.teamRecords.keyPass.cap],['수비성공 → DEF',c.teamRecords.defSuccess.rate+' / 일자 기본 상한 '+c.teamRecords.defSuccess.cap],['MOM','PAC 제외 각 축 '+c.mom.firstSeasonBonus.sho+' · 성장 완화 적용']])+
- '<p>경기 기록 성장 = 해당 축 기록 가산 × 승점 배율 × 현재 능력 성장률 × FORM 성장 배율. 출석은 별도로 실제 명단 출석일당 한 번 반영하고, 각 능력치의 연간 출석 기여는 '+p.attendanceAxisCap+'점을 넘지 않습니다. 드리블 성공은 1회당 '+DRIBBLE_GROWTH.perSuccess+'점에 DRI 성장률을 적용한 뒤 같은 경기일 최대 '+DRIBBLE_GROWTH.dayCap+'점, 1~12월 최대 '+DRIBBLE_GROWTH.yearCap.toFixed(2)+'점을 BASE DRI에 더합니다. 예를 들어 성장률 1배에서 하루 3회는 +0.06점, 5회는 +0.08점입니다. 승점·FORM 배율은 드리블에 적용하지 않습니다. 공식 출석이 없는 활동 기록에 출석 보너스를 주지 않습니다. 기록 가산은 초기에도 반영하지만 '+p.minimumMatches+'경기 전 평가는 잠정입니다.</p>'+
- (dribble===DRIBBLE_GROWTH?'':'<p>'+esc(dribble.effectiveFrom)+' 이후 경기에는 드리블 성공당 '+dribble.perSuccess+'점, 경기일 최대 '+dribble.dayCap+'점, 연간 최대 '+dribble.yearCap.toFixed(2)+'점의 새 요율이 적용됩니다. 이전 경기에는 위의 기본 요율을 적용합니다.</p>')+
+ '<p>경기 기록 성장 = 해당 축 기록 가산 × 승점 배율 × 현재 능력 성장률 × FORM 성장 배율. 출석은 별도로 실제 명단 출석일당 한 번 반영하고, 각 능력치의 연간 출석 기여는 '+p.attendanceAxisCap+'점을 넘지 않습니다. 공식 출석이 없는 활동 기록에 출석 보너스를 주지 않습니다. 기록 가산은 초기에도 반영하지만 '+p.minimumMatches+'경기 전 평가는 잠정입니다.</p>'+
+ (c.soccerbee.policy2026?'<p>2026년 1월 1일부터 드리블 성공 1회당 0.06점에 DRI 성장률을 적용합니다. 경기일 최대 0.24점, 연간 최대 3.00점을 BASE DRI에 더합니다.</p>':
+ '<p>드리블 성공의 기본 요율은 1회당 '+DRIBBLE_GROWTH.perSuccess+'점에 DRI 성장률을 적용하며, 경기일 최대 '+DRIBBLE_GROWTH.dayCap+'점, 연간 최대 '+DRIBBLE_GROWTH.yearCap.toFixed(2)+'점을 BASE DRI에 더합니다.</p>'+
+ (dribble===DRIBBLE_GROWTH?'':'<p>'+esc(dribble.effectiveFrom)+' 이후 경기에는 드리블 성공당 '+dribble.perSuccess+'점, 경기일 최대 '+dribble.dayCap+'점, 연간 최대 '+dribble.yearCap.toFixed(2)+'점이 적용됩니다.</p>'))+
+ '<p>드리블 성공 가산은 성공 횟수와 현재 DRI 성장률로 계산합니다.</p>'+
  table(['축','출석 1일 기본 가산','연간 출석 기여 한도'],['pac','sho','pas','dri','def','phy'].map(k=>[k.toUpperCase(),c.attendance[k],c.attendance[k]>0?p.attendanceAxisCap:0]))+
  '<h3>최근 실제 출전 '+c.form.window+'경기 FORM</h3><p>경기일 5회가 아니라 실제 경기ID '+c.form.window+'개를 사용합니다. 최소 '+p.minimumMatches+'경기 이후 최근 '+c.form.window+'경기와 그 직전 최대 '+p.baselineGames+'경기(최소 '+p.minimumBaseline+'경기)를 비교합니다. 최근 가중치는 35/25/20/12/8%입니다. 과거 경기당 평균 '+p.smoothingMatches+'경기 분량을 섞어 적은 표본의 우연을 완화합니다.</p>'+
  '<p>SHO 흐름은 득점 40%·유효슛 60%, PAS 흐름은 도움 40%·키패스 60%, 필드 DEF 흐름은 수비성공으로 봅니다. 역할 비중은 PV 55/30/15, AL 35/35/30, FS 15/25/60%입니다. 골키퍼는 선방률 70%·15분당 실점 30%이며 선방·실점·시간과 두 기간 합계 '+p.minimumKeeperShots+'회 이상 상대 유효슛을 확인합니다.</p>'+
@@ -9228,7 +9247,9 @@ function abilityPolicySoccerbeeHtml(c){
  const sb=c.soccerbee,table=(heads,rows)=>'<div class="tablewrap">'+tbl(heads.map(t=>({t})),rows)+'</div>';
  if(sb.activeModel==='v2'){
   const names={highAccelPerMin:'분당 고강도 가속',decelPerMin:'분당 감속',highDecelPerMin:'분당 고강도 감속'};
-  return '<h3>SoccerBee V2 · 유효 측정 유지</h3><p>유효 지표가 2개 이상이고 가중치 합이 70% 이상인 축을 평가합니다. 최근 측정이 기준을 충족하지 않으면 마지막 유효값을 유지합니다. 유효 이력이 없는 축은 기존 미측정 초기값을 적용합니다.</p><p>측정 지수 0~100점을 68~87점으로 환산합니다. 재측정 변화에는 기존 배율 '+sb.retestMultiplier+'를 적용합니다. 에너지점수는 참고 기록으로 표시합니다.</p>'+
+  return '<h3>SoccerBee V2 · 유효 측정 유지</h3><p>유효 지표가 2개 이상이고 가중치 합이 70% 이상인 축을 평가합니다. 최근 측정이 기준을 충족하지 않으면 마지막 유효값을 유지합니다. 유효 이력이 없는 축은 기존 미측정 초기값을 적용합니다.</p><p>'+
+   (sb.policy2026?'2026년 1월 1일부터 측정 지수를 PAC·PHY 68~87점, DRI·DEF 68~78점으로 환산합니다. 78점은 DRI·DEF 측정 상한으로, 경기 성장에는 최종 능력치 상한을 적용합니다.':'측정 지수 0~100점을 68~87점으로 환산합니다.')+
+   ' 재측정 변화에는 기존 배율 '+sb.retestMultiplier+'를 적용합니다. 에너지점수는 참고 기록으로 표시합니다.</p>'+
    table(['축','측정 지표와 비중'],Object.entries(sb.livePlan.weights).map(([axis,weights])=>[axis.toUpperCase(),
     Object.entries(weights).map(([metric,weight])=>esc(names[metric]||abilityMetricLabel(metric))+' '+Number((weight*100).toFixed(2))+'%').join(' · ')]));
  }

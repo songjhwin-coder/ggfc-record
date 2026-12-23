@@ -39,6 +39,11 @@ window.GGFCAbilityModelAdmin=(()=>{
 
  function prepareSave(section,draft,ability={},lastCompleted=''){
   const current=savedSettings(ability),config=ability.config||{},model=ability.modelSettings||{};
+  if(section==='dri-def-2026'){
+   if(!['active','legacy'].includes(draft?.mode)||model.liveSoccerBee?.model!=='v2')throw new Error('V2 운영 상태를 확인해 주세요.');
+   if((model.driDef2026==='legacy'?'legacy':'active')===draft.mode)return null;
+   return {...ability,modelSettings:{...model,driDef2026:draft.mode}};
+  }
   if(section==='rebalance-trial'){
    const error=validateAbilityRebalanceTrial(draft);
    if(error)throw new Error(error);
@@ -133,6 +138,7 @@ window.GGFCAbilityModelAdmin=(()=>{
   const oldPlayer=host.querySelector('#amPlayer')?.value;
   const oldDate=host.querySelector('#amDate')?.value;
   const oldModel=host.querySelector('#amMode')?.value;
+  const advanced=host.querySelector('[data-ability-model-advanced]')?.open;
   for(const section of ['v2','dribble'])if(!dirtySections.has(section))drafts[section]=fromSaved(section);
   const model=drafts.v2,rate=drafts.dribble;
   const saved=savedSettings(snapshot);
@@ -143,7 +149,8 @@ window.GGFCAbilityModelAdmin=(()=>{
   const weights=axes.map(axis=>'<fieldset class="am-axis"><legend>'+axis.toUpperCase()+'</legend>'+Object.keys(engine.WEIGHTS[axis])
    .map(metric=>field(esc(metricLabel(metric))+' <small>%</small>','type="number" min="0" max="100" step="0.01" required data-weight="'+axis+'.'+metric+'" value="'+esc(Number((model.weights?.[axis]?.[metric]*100).toFixed(10))||0)+'"')).join('')+
    '<p data-sum="'+axis+'" class="am-sum"></p></fieldset>').join('');
-  host.innerHTML='<section class="am-card" aria-labelledby="amV2Title"><header><h3 id="amV2Title">SOCCERBEE V2</h3><span class="am-tag">현재 운영모델 · '+operationalModel+'</span></header>'+
+  host.innerHTML='<details class="am-card" data-ability-model-advanced'+(advanced?' open':'')+'><summary>SoccerBee 지표와 개별 요율 설정</summary>'+
+   '<section class="am-card" aria-labelledby="amV2Title"><header><h3 id="amV2Title">SOCCERBEE V2</h3><span class="am-tag">현재 운영모델 · '+operationalModel+'</span></header>'+
    '<p>이 화면은 V2 비교용 설정을 편집합니다. 회원 적용과 V1 복원은 아래 운영 평가모델에서 관리합니다.</p>'+
    '<div class="am-axes">'+weights+'</div>'+
    '<div class="am-actions">'+button('v2-save','V2 설정 저장',true)+button('v2-reload','저장값 다시 불러오기')+button('v2-default','V2 기본값 복원')+button('v2-restore','이전 V2 설정 복원')+'</div>'+modelTag('v2')+
@@ -160,7 +167,7 @@ window.GGFCAbilityModelAdmin=(()=>{
    field('적용 시작일','type="date" min="2027-01-01" required data-dribble="effectiveFrom" value="'+esc(rate.effectiveFrom)+'"')+'</div>'+
    '<div class="am-actions">'+button('dribble-save','드리블 요율 저장',true)+button('dribble-reload','저장값 다시 불러오기')+
    button('dribble-restore','이전 드리블 설정 복원')+button('dribble-compare','변경 전후 비교')+'</div>'+modelTag('dribble')+
-   '<div data-comparison="dribble" class="am-result" aria-live="polite"></div></section>';
+   '<div data-comparison="dribble" class="am-result" aria-live="polite"></div></section></details>';
   if(oldPlayer&&names.includes(oldPlayer))host.querySelector('#amPlayer').value=oldPlayer;
   if(oldModel)host.querySelector('#amMode').value=oldModel;
   host.oninput=onInput;

@@ -17,8 +17,11 @@ function impactPeriod(cutoff){
 
 function runAbilityBaseline(cutoff,progress,model='v1'){
  const {year,half}=impactPeriod(cutoff),players=abilityPlayers({year,end:cutoff});
- const activeLookup=soccerBeeActiveAbilityBaseMap;
- if(model==='v1')soccerBeeActiveAbilityBaseMap=soccerBeeAbilityBaseMap;
+ const activeLookup=soccerBeeActiveAbilityBaseMap,priorTrial=abilityRebalanceTrial;
+ if(model==='v1'){
+  abilityRebalanceTrial={model:'v1'};
+  soccerBeeActiveAbilityBaseMap=soccerBeeAbilityBaseMap;
+ }
  try{
   const rows=players.map((player,index)=>{
    auditEvents=[];auditCurrent=null;
@@ -31,7 +34,7 @@ function runAbilityBaseline(cutoff,progress,model='v1'){
   });
   return {cutoff,year,half,activeModel:model==='current'?abilityConfig().soccerbee.activeModel:model,rows};
  }finally{
-  soccerBeeActiveAbilityBaseMap=activeLookup;
+  soccerBeeActiveAbilityBaseMap=activeLookup;abilityRebalanceTrial=priorTrial;
   auditEvents=[];auditCurrent=null;
  }
 }
