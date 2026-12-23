@@ -15,10 +15,10 @@ function impactPeriod(cutoff){
  return {year,half:abilityHalfForDate(year,cutoff)};
 }
 
-function runAbilityBaseline(cutoff,progress){
+function runAbilityBaseline(cutoff,progress,model='v1'){
  const {year,half}=impactPeriod(cutoff),players=abilityPlayers({year,end:cutoff});
  const activeLookup=soccerBeeActiveAbilityBaseMap;
- soccerBeeActiveAbilityBaseMap=soccerBeeAbilityBaseMap;
+ if(model==='v1')soccerBeeActiveAbilityBaseMap=soccerBeeAbilityBaseMap;
  try{
   const rows=players.map((player,index)=>{
    auditEvents=[];auditCurrent=null;
@@ -29,7 +29,7 @@ function runAbilityBaseline(cutoff,progress){
     form:{modifier:result.form.modifier,ready:result.form.ready===true,reason:result.form.reason||''},
     measurementDates:result.measurementDates};
   });
-  return {cutoff,year,half,activeModel:'v1',rows};
+  return {cutoff,year,half,activeModel:model==='current'?abilityConfig().soccerbee.activeModel:model,rows};
  }finally{
   soccerBeeActiveAbilityBaseMap=activeLookup;
   auditEvents=[];auditCurrent=null;
@@ -74,8 +74,8 @@ function impactAttribution(scenarios,weights){
  return result;
 }
 
-function impactRank(rows){
- for(const id of impactScenarios){
+function impactRank(rows,scenarios=impactScenarios){
+ for(const id of scenarios){
   const ordered=rows.slice().sort((a,b)=>b.scenarios[id].current-a.scenarios[id].current||a.player.localeCompare(b.player,'ko'));
   ordered.forEach((row,index)=>{
    row.scenarios[id].rank=index>0&&Math.abs(row.scenarios[id].current-ordered[index-1].scenarios[id].current)<=impactTolerance?

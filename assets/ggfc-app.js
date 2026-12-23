@@ -2640,6 +2640,29 @@ function excludeSoccerBeeEnergy(config,repairInvalid=true){
   }
   return config;
 }
+const ABILITY_REBALANCE_PRESET=Object.freeze({
+ mode:'fromDate',conversionFrom:'2027-01-01',driMax:78,defMax:78,
+ dribble:Object.freeze({enabled:true,perSuccess:.06,dayCap:.24,yearCap:3,effectiveFrom:'2027-01-01'}),
+ defense:Object.freeze({rate:.075,dayCap:.45,effectiveFrom:'2027-01-01',saveMultiplier:1.2})
+});
+// Scoped by the isolated audit worker while replaying one scenario.
+let abilityRebalanceTrial=null;
+function validateAbilityRebalanceTrial(plan){
+ const validDate=date=>typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>='2027-01-01'&&
+  Number.isFinite(Date.parse(date))&&new Date(Date.parse(date)).toISOString().slice(0,10)===date;
+ if(!plan||!['full','fromDate'].includes(plan.mode)||!validDate(plan.conversionFrom)||!validDate(plan.defense?.effectiveFrom))return '적용 방식과 2027년 이후의 시행일을 확인해 주세요.';
+ if([plan.driMax,plan.defMax].some(value=>!Number.isFinite(value)||value<=68||value>87))return 'DRI·DEF의 측정 상한은 68 초과 87 이하여야 합니다.';
+ if(!plan.dribble||plan.dribble.enabled!==true)return '드리블 시험 요율을 확인해 주세요.';
+ const dribbleError=validateDribbleGrowthConfig(plan.dribble);
+ if(dribbleError)return dribbleError;
+ if([plan.defense.rate,plan.defense.dayCap,plan.defense.saveMultiplier].some(value=>!Number.isFinite(value)||value<0))return '수비성공 요율·상한과 선방 배율은 0 이상의 숫자여야 합니다.';
+ return '';
+}
+function soccerBeeRebalanceRange(axis,date){
+ const plan=abilityRebalanceTrial?.conversion;
+ if(!plan||!['dri','def'].includes(axis)||(plan.mode==='fromDate'&&date<plan.conversionFrom))return undefined;
+ return {min:68,max:axis==='dri'?plan.driMax:plan.defMax};
+}
 function abilityConfig(){
   if(renderCalculationCache?.config)return renderCalculationCache.config;
   const a=ensureAbilityData(),config=excludeSoccerBeeEnergy(mergeAbilityConfig(a.config));
@@ -2651,7 +2674,9 @@ function abilityConfig(){
   const live=a.modelSettings?.liveSoccerBee,engine=globalThis.GGFCSoccerBeeV2Preview;
   config.soccerbee.activeModel=live?.schemaVersion===1&&live.model==='v2'&&engine&&
     live.plan?.weights&&!engine.validateWeights(live.plan.weights)?'v2':'v1';
-  if(config.soccerbee.activeModel==='v2')config.soccerbee.livePlan=deepClone(live.plan);
+  const trialModel=abilityRebalanceTrial?.model;
+  if(trialModel==='v1'||trialModel==='v2')config.soccerbee.activeModel=trialModel;
+  if(config.soccerbee.activeModel==='v2')config.soccerbee.livePlan=deepClone(live?.plan||saved?.v2||config.soccerbee.v2||{});
   else delete config.soccerbee.livePlan;
   if(saved?.dribble?.policy){
     config.dribbleGrowth=deepClone(saved.dribble.policy);
@@ -2845,8 +2870,9 @@ function soccerBeeMetricAbsoluteScore(value,metric){
   }
   return ys[ys.length-1];
 }
-function soccerBeeIndexToAbility(index){
-  const c=abilityConfig().soccerbee||{}, lo=num(c.abilityMin), hi=num(c.abilityMax), p=Math.max(0,Math.min(100,num(index)));
+function soccerBeeIndexToAbility(index,axis,date){
+  const c=abilityConfig().soccerbee||{},range=soccerBeeRebalanceRange(axis,date);
+  const lo=range?.min??num(c.abilityMin), hi=range?.max??num(c.abilityMax), p=Math.max(0,Math.min(100,num(index)));
   return lo+(hi-lo)*(p/100);
 }
 function soccerBeeRelativePercentiles(out,key){
@@ -2878,7 +2904,7 @@ function soccerBeeAbilityBaseMap(cutoff){
   for(const key of keys){let sum=0,den=0,total=0;const detail={};
    for(const [metric,w0] of Object.entries(weightCfg[key]||{})){if(metric==='energy')continue;const w=Math.max(0,num(w0));total+=w;if(!w)continue;const score=soccerBeeMetricAbsoluteScore(raw[metric],metric);if(score===null)continue;sum+=score*w;den+=w;detail[metric]=score;}
    if(!den)continue;
-   r.index[key]=sum/den;r[key]=soccerBeeIndexToAbility(r.index[key]);r.metricScores[key]=detail;r.measurementDates[key]=date;r.coverage[key]=total?den/total:0;r.date=date;r.measured=true;
+   r.index[key]=sum/den;r[key]=soccerBeeIndexToAbility(r.index[key],key,date);r.metricScores[key]=detail;r.measurementDates[key]=date;r.coverage[key]=total?den/total:0;r.date=date;r.measured=true;
   }
   r.raw=raw;r.partial=keys.some(k=>!Number.isFinite(r[k]));
  }
@@ -2911,7 +2937,7 @@ function soccerBeeV2Histories(plan,cutoff=''){
  if(cutoff&&cutoff<start)return [];
  return engine.evaluate((DB.soccerbee||[]).map(row=>({...row,date:normDate(row.date)})),{
   dayRows:soccerBeeDayRows,existingCriteria:abilityConfig().soccerbee.criteria,previewCriteria:plan.criteria,
-  weights:plan.weights,resolvePlayer:name=>canonical[normalizePlayerMatchKey(name)]||'',startDate:start,cutoffDate:cutoff
+  weights:plan.weights,axisRange:soccerBeeRebalanceRange,resolvePlayer:name=>canonical[normalizePlayerMatchKey(name)]||'',startDate:start,cutoffDate:cutoff
  });
 }
 function soccerBeeActiveAbilityBaseMap(cutoff){
@@ -2959,6 +2985,13 @@ function stepValue(n,steps,mode){n=num(n);const arr=(steps||[]).slice().sort((a,
 function goalGrowth(n){return Math.max(0,num(n))*Math.max(0,num(abilityConfig().goalPerGoal));}
 function assistGrowth(n){return stepValue(n,abilityConfig().assistSteps);}
 function saveGrowth(n){return stepValue(n,abilityConfig().saveSteps);}
+function abilityDefenseGrowth(round){
+ const plan=abilityRebalanceTrial?.growth?.defense;
+ const saves=saveGrowth(round.sv),current=teamRecordGrowth(round.defSuccess,'defSuccess');
+ if(!plan||round.date<plan.effectiveFrom)return {saves,defSuccess:current};
+ return {saves:saves*(abilityRebalanceTrial.includeSave?plan.saveMultiplier:1),
+  defSuccess:Math.min(plan.dayCap,Math.max(0,num(round.defSuccess))*plan.rate)};
+}
 function foulPenalty(n){return stepValue(n,abilityConfig().foulPenaltySteps);}
 function pointMultiplier(pts){return stepValue(pts,abilityConfig().pointMultipliers,'multiplier');}
 function abilityGrowthRate(v){
@@ -3183,6 +3216,7 @@ function playerAbilityRecordAtDate(player,year,half,cutoffDate,includeCarry=true
   events.sort((a,b)=>a.date.localeCompare(b.date)||(a.type==='sb'?-1:1));
   const sbKeys=['pac','dri','def','phy'],lastMeasured=Object.fromEntries(sbKeys.filter(k=>Number.isFinite(sbBase?.[k])).map(k=>[k,sbBase[k]]));
   const measurementDates={...(sbBase?.measurementDates||{})};
+  const lastMeasuredIndex=abilityRebalanceTrial?.conversion?{...sbBase?.index}:null;
   let measured=Object.keys(lastMeasured).length>0,sbDate=measured?normDate(sbBase.date):'';
   events.forEach(ev=>{
     const beforeEvent={...career};
@@ -3191,19 +3225,27 @@ function playerAbilityRecordAtDate(player,year,half,cutoffDate,includeCarry=true
       for(const k of sbKeys){
         if(!Number.isFinite(cur[k])||cur.measurementDates[k]!==ev.date)continue;
         let delta;
-        if(Number.isFinite(lastMeasured[k])){delta=soccerBeeDeltaValue(cur[k]-lastMeasured[k]);retestGrowth[k]+=delta;}
+        if(Number.isFinite(lastMeasured[k])){
+          const range=soccerBeeRebalanceRange(k,ev.date);
+          // At the date boundary compare both observations on the same scale.
+          // The original score already accumulated before this event is preserved.
+          const reference=lastMeasuredIndex&&range&&!soccerBeeRebalanceRange(k,measurementDates[k])&&Number.isFinite(lastMeasuredIndex[k])
+            ?range.min+(range.max-range.min)*lastMeasuredIndex[k]/100:lastMeasured[k];
+          delta=soccerBeeDeltaValue(cur[k]-reference);retestGrowth[k]+=delta;
+        }
         else{delta=cur[k]-measurementBase[k];measurementBase[k]=cur[k];}
+        if(lastMeasuredIndex)lastMeasuredIndex[k]=cur.index[k];
         career[k]+=delta;careerGrowth[k]+=delta;lastMeasured[k]=cur[k];measurementDates[k]=ev.date;
       }
       keys.forEach(k=>{const raw=career[k];career[k]=Math.max(num(cfg.scoreMin),Math.min(num(cfg.scoreMax),raw));clampAdjustment[k]+=career[k]-raw;});
       measured=Object.keys(lastMeasured).length>0;sbDate=Object.values(measurementDates).sort().pop()||'';return;
     }
-    const R=ev.R, att=cfg.attendance||{}, add={
+    const R=ev.R, att=cfg.attendance||{}, defenseGrowth=abilityDefenseGrowth(R), add={
       pac:0,
       sho:goalGrowth(R.g)+teamRecordGrowth(R.sot,'sot'),
       pas:assistGrowth(R.a)+teamRecordGrowth(R.keyPass,'keyPass'),
       dri:0,
-      def:saveGrowth(R.sv)+teamRecordGrowth(R.defSuccess,'defSuccess'),
+      def:defenseGrowth.saves+defenseGrowth.defSuccess,
       phy:0
     }, pm=pointMultiplier(R.pts), roundForm=roundForms.get(R.date), fm=roundForm.growthMultiplier;
     keys.forEach(k=>{const inc=add[k]*pm*abilityGrowthRate(career[k])*fm;career[k]+=inc;careerGrowth[k]+=inc;});
@@ -7538,7 +7580,7 @@ function renderActiveView(v,options={}){
   mobilePageSwipe?.rendered(next);
 }
 // Analysis assets are requested only by an administrator opening this menu.
-const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=ea770180c492b4b9',css:'assets/ggfc-ability-audit.css?v=72a03a01743cd72e',worker:'assets/ggfc-ability-audit-worker.js?v=d6c18e5c3a8dbddb'};
+const ABILITY_AUDIT_ASSETS={ui:'assets/ggfc-ability-audit.js?v=ea770180c492b4b9',css:'assets/ggfc-ability-audit.css?v=7d12106e52d3279e',worker:'assets/ggfc-ability-audit-worker.js?v=d56e013211cedbc1'};
 let abilityAuditLoader=null;
 function renderAbilityAudit(){
  const root=document.getElementById('abilityAuditRoot');
@@ -9123,7 +9165,7 @@ function validateDribbleGrowthConfig(policy){
 function abilityDribbleGrowthForDate(cfg,date){
  const history=Array.isArray(cfg.dribbleGrowthHistory)?cfg.dribbleGrowthHistory:[];
  let chosen=null;
- for(const policy of [...history,cfg.dribbleGrowth]){
+ for(const policy of [...history,cfg.dribbleGrowth,abilityRebalanceTrial?.growth?.dribble]){
   if(policy&&date>=policy.effectiveFrom&&(!chosen||policy.effectiveFrom>=chosen.effectiveFrom)&&!validateDribbleGrowthConfig(policy))chosen=policy;
  }
  return chosen?.enabled?chosen:DRIBBLE_GROWTH;

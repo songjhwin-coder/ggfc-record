@@ -113,7 +113,7 @@
     return metrics;
   }
 
-  function assessAxis(weights, metrics) {
+  function assessAxis(weights, metrics, range) {
     const entries = Object.entries(weights).filter(([, weight]) => weight > 0);
     const observed = entries.filter(([metric]) => metrics[metric].status === 'scored');
     const coverage = observed.reduce((sum, [, weight]) => sum + weight, 0);
@@ -131,16 +131,16 @@
         .map(([metric]) => ({ metric, reason: metrics[metric].status })),
       reasons,
       absolute,
-      ability: absolute === null ? null : 68 + 19 * absolute / 100,
+      ability: absolute === null ? null : range?range.min+(range.max-range.min)*absolute/100:68+19*absolute/100,
     };
   }
 
-  function measurePlayer(player, days, definitions, previousV1, weights) {
+  function measurePlayer(player, days, definitions, previousV1, weights, axisRange) {
     const last = new Map();
     const history = [];
     for (const [date, day] of days) {
       const metrics = assessDay(day, definitions);
-      const axes = Object.fromEntries(AXES.map(axis => [axis, assessAxis(weights[axis], metrics)]));
+      const axes = Object.fromEntries(AXES.map(axis => [axis, assessAxis(weights[axis], metrics, axisRange(axis,date))]));
       const byAxis = select => Object.fromEntries(AXES.map(axis => [axis, select(axis, axes[axis])]));
       const values = byAxis((axis, result) => {
         if (result.ability !== null) last.set(axis, { date, value: result.ability });
@@ -180,7 +180,7 @@
 
   function evaluate(rows, {
     dayRows, existingCriteria = {}, previewCriteria = {}, resolvePlayer = value => value.trim(),
-    startDate = '', cutoffDate = '', v1ByPlayer = {}, weights = WEIGHTS,
+    startDate = '', cutoffDate = '', v1ByPlayer = {}, weights = WEIGHTS, axisRange = () => undefined,
   } = {}) {
     if (typeof dayRows !== 'function') throw new TypeError('Pass the existing soccerBeeDayRows function as dayRows.');
     if (!Array.isArray(rows)) throw new TypeError('Expected SoccerBee measurement rows.');
@@ -203,7 +203,7 @@
     for (const [player, sessions] of byPlayer) {
       const dates = dayRows(sessions).map(day => [day.date, day]).sort(([a], [b]) => a.localeCompare(b));
       const v1 = Object.hasOwn(v1ByPlayer, player) ? v1ByPlayer[player] : null;
-      const latest = measurePlayer(player, dates, definitions, v1, weights);
+      const latest = measurePlayer(player, dates, definitions, v1, weights, axisRange);
       if (latest) results.push(latest);
     }
     return results;

@@ -141,16 +141,18 @@ self.onmessage=e=>{
   if(m.type==='init'){DB={settings:{}};liveCounterTeamPlayerRecords=[];auditEvents=[];auditDays=[];auditReport=null;auditCurrent=null;return;}
   if(m.type==='value'){if(m.key==='liveCounterTeamPlayerRecords'){liveCounterTeamPlayerRecords=m.value;return;}const root=m.settings?DB.settings:DB;root[m.key]=m.value;return;}
   if(m.type==='rows'){if(m.key==='liveCounterTeamPlayerRecords'){liveCounterTeamPlayerRecords.push(...m.rows);return;}const root=m.settings?DB.settings:DB;(root[m.key]||=([])).push(...m.rows);return;}
-  if(m.type==='impact'||m.type==='baseline'){
+  if(['impact','baseline','rebalance','rebalanceBaseline'].includes(m.type)){
    const compare=m.type==='impact';
-   if(compare)loadAuditSoccerBeeModel(m.v2Url);
+   if(m.type!=='baseline')loadAuditSoccerBeeModel(m.v2Url);
    const source=DB;
    // Existing getters normalize settings in memory. Keep those changes inside the replay.
    DB=structuredClone(source);
    try{
     const progress=(done,total)=>self.postMessage({type:'impactProgress',done,total});
-    const result=compare?runAbilityImpact(m.cutoff,progress):runAbilityBaseline(m.cutoff,progress);
-    self.postMessage({type:compare?'impactResult':'baselineResult',result});
+    const result=compare?runAbilityImpact(m.cutoff,progress):m.type==='rebalance'?
+     runAbilityRebalanceReview(m.cutoff,m.plan,m.reference,m.compareSave,progress):
+     runAbilityBaseline(m.cutoff,progress,m.type==='baseline'?'v1':'current');
+    self.postMessage({type:m.type+'Result',result});
    }finally{DB=source;}
    return;
   }

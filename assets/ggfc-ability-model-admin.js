@@ -39,6 +39,17 @@ window.GGFCAbilityModelAdmin=(()=>{
 
  function prepareSave(section,draft,ability={},lastCompleted=''){
   const current=savedSettings(ability),config=ability.config||{},model=ability.modelSettings||{};
+  if(section==='rebalance-trial'){
+   const error=validateAbilityRebalanceTrial(draft);
+   if(error)throw new Error(error);
+   const {mode,conversionFrom,driMax,defMax,dribble,defense}=draft;
+   const next=copy({mode,conversionFrom,driMax,defMax,dribble:{enabled:true,perSuccess:dribble.perSuccess,
+    dayCap:dribble.dayCap,yearCap:dribble.yearCap,effectiveFrom:dribble.effectiveFrom},
+    defense:{rate:defense.rate,dayCap:defense.dayCap,effectiveFrom:defense.effectiveFrom,saveMultiplier:defense.saveMultiplier}});
+   if(same(model.rebalanceTrial,next))return null;
+   return {...ability,modelSettings:{...model,rebalanceTrial:next,
+    previousRebalanceTrial:copy(model.rebalanceTrial||ABILITY_REBALANCE_PRESET)}};
+  }
   if(section==='soccerbee-live'){
    const live=model.liveSoccerBee;
    if(draft?.model==='v1'){

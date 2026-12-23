@@ -8,7 +8,7 @@ module.exports=function instrument(source){
  replace("measured=Object.keys(lastMeasured).length>0;sbDate=Object.values(measurementDates).sort().pop()||'';return;","auditCapture('상·하한',career,{min:cfg.scoreMin,max:cfg.scoreMax});auditFinish(career,slumpState,cfg);measured=Object.keys(lastMeasured).length>0;sbDate=Object.values(measurementDates).sort().pop()||'';return;");
  replace('keys.forEach(k=>{const inc=add[k]*pm*abilityGrowthRate(career[k])*fm;career[k]+=inc;careerGrowth[k]+=inc;});',`const auditRates=Object.fromEntries(keys.map(k=>[k,abilityGrowthRate(career[k])]));
  keys.forEach(k=>{const inc=add[k]*pm*abilityGrowthRate(career[k])*fm;career[k]+=inc;careerGrowth[k]+=inc;});
- auditCapture('경기 기록 성장',career,{R,add,pm,fm,rates:auditRates});`);
+ auditCapture('경기 기록 성장',career,{R,add,pm,fm,rates:auditRates,defenseGrowth});`);
  replace('careerGrowth.dri+=abilityApplyDribble(career,R,cfg,dribbleLedger);',`const dribbleRate=abilityGrowthRate(career.dri);
  careerGrowth.dri+=abilityApplyDribble(career,R,cfg,dribbleLedger);
  if(R.dribbleSuccess>0)auditCapture('드리블 성공 성장',career,{count:R.dribbleSuccess,rate:dribbleRate,policy:abilityDribbleGrowthForDate(cfg,R.date),annual:dribbleLedger[R.date.slice(0,4)]});`);

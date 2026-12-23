@@ -20,11 +20,12 @@ const stub="function uploadedPlayerPhoto(){return ''}";
 map.set('uploadedPlayerPhoto',{code:stub,node:parse(stub).body[0]});
 function refs(node){const out=new Set();function walk(n,p,k){if(!n||typeof n!=='object')return;if(n.type==='Identifier'&&!(p?.type==='MemberExpression'&&k==='property'&&!p.computed)&&!(p?.type==='Property'&&k==='key'&&!p.computed))out.add(n.name);for(const [key,val]of Object.entries(n))if(key!=='start'&&key!=='end'){if(Array.isArray(val))val.forEach(x=>walk(x,n,key));else if(val&&typeof val==='object')walk(val,n,key);}}walk(node);return out;}
 const selected=new Set();function add(name){if(!map.has(name)||selected.has(name))return;selected.add(name);for(const ref of refs(map.get(name).node))add(ref);}
-['playerAbilityRecordAtDate','abilityLatestContext','abilityHalfForDate','abilityMetricLabel','abilityPlayers'].forEach(add);
+['playerAbilityRecordAtDate','abilityLatestContext','abilityHalfForDate','abilityMetricLabel','abilityPlayers',
+ 'validateAbilityRebalanceTrial','ABILITY_REBALANCE_PRESET'].forEach(add);
 const instrument=require('./ability-audit-trace.js');
 const code=[...map].filter(([n])=>selected.has(n)).map(([n,v])=>n==='playerAbilityRecordAtDate'?instrument(v.code):v.code).join('\n');
 if(/\b(?:document|localStorage|sessionStorage)\b/.test(code))throw Error('DOM dependency leaked into the audit worker: '+[...selected].filter(n=>/\b(?:document|localStorage|sessionStorage)\b/.test(map.get(n).code)).join(', '));
 const signature=crypto.createHash('sha256').update([...map].filter(([n])=>selected.has(n)).map(([,v])=>v.code).join('\n')).digest('hex');
-const runtimes=['ability-audit-worker-runtime.js','ability-impact-worker-runtime.js'].map(file=>fs.readFileSync(path.join(__dirname,file),'utf8')).join('\n');
+const runtimes=['ability-audit-worker-runtime.js','ability-impact-worker-runtime.js','ability-rebalance-worker-runtime.js'].map(file=>fs.readFileSync(path.join(__dirname,file),'utf8')).join('\n');
 fs.writeFileSync(path.join(root,'assets/ggfc-ability-audit-worker.js'),'/* Generated from current core + SLUMP; source SHA256 '+signature+' */\n'+code+'\n'+runtimes);
 console.log('Built isolated ability audit worker from '+selected.size+' application declarations.');
