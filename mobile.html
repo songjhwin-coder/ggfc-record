@@ -5,7 +5,7 @@
 <script>document.documentElement.classList.add('ggfc-awaiting-data');</script>
 <script defer src="assets/ggfc-browser-handoff.js?v=f331617aeb3e06e8"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>GGFC 모바일 기록센터 · 3.25.136</title>
+<title>GGFC 모바일 기록센터 · 3.25.137</title>
 <script src="assets/ggfc-appearance.js?v=39b1b66cfbb74bbb"></script>
 <link rel="stylesheet" href="assets/ggfc.css?v=f32e1b5b9fb3c09a">
 <link rel="stylesheet" href="assets/ggfc-startup.css?v=af276b97eaa66d92">
@@ -94,7 +94,7 @@
     <a class="sidebar-community-link" href="https://cafe.naver.com/ggfcc" target="_blank" rel="noopener noreferrer" title="GGFC 네이버 카페 · 새 창" aria-label="GGFC 네이버 카페 새 창 열기"><span class="community-disc community-cafe"><img src="assets/ggfc-naver-cafe.png" alt="" width="64" height="64"></span></a>
   </div>
   <div class="pwa-menu-actions"><a class="btn sm pwa-guide-link" href="install.html">앱 설치 안내</a><button class="btn sm" id="pwaInstall" hidden>GGFC를 앱으로 설치</button><button class="btn sm" id="pwaCheck">앱 업데이트 확인</button><button class="btn sm" id="lockBtn" type="button"><span id="lockButtonLabel">관리자 로그인</span><span id="recordDataAlert" class="record-data-alert" aria-hidden="true" hidden></span></button><button class="btn sm" id="operatorLoginBtn" type="button">운영진 로그인</button><span id="operatorModeBadge" class="badge open" hidden>운영진 모드</span><span class="badge locked" id="lockBadge">🔒 열람 모드</span><p id="pwaStatus" role="status" aria-live="polite"></p></div>
-  <footer class="sidebar-footer"><a class="mobile-only" href="index.html?view=desktop">PC 화면 보기</a><span>GGFC 3.25.136 · 기록센터</span></footer>
+  <footer class="sidebar-footer"><a class="mobile-only" href="index.html?view=desktop">PC 화면 보기</a><span>GGFC 3.25.137 · 기록센터</span></footer>
 </aside>
 <div id="sidebarResizeHandle" data-sidebar-resize role="separator" tabindex="0" aria-label="사이드바 너비 조절" aria-orientation="vertical" aria-controls="ggfcSidebar" aria-valuemin="180" aria-valuemax="420" aria-valuenow="226" title="좌우로 끌어 메뉴 너비 조절 · 두 번 클릭하면 기본 너비"><span aria-hidden="true">↔</span></div>
 <button class="sidebar-backdrop" id="sidebarBackdrop" type="button" tabindex="-1" aria-label="메뉴 닫기" hidden></button>
@@ -408,7 +408,7 @@
               </div>
             </div>
             <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><button class="btn sm" type="button" id="repAutoSplit">현재 상·하반기 기간을 3구간으로 자동분할</button><span class="muted" style="font-size:11px">자동분할하면 모든 구간은 다시 미완료 상태가 됩니다. 날짜 확인 후 필요한 구간만 완료 처리하세요.</span></div>
-            <div class="muted" style="margin-top:8px;font-size:12px"><b>대표승점은 구간완료 처리 후에만 반영됩니다.</b> 완료된 각 구간에서 슈퍼리그와 챌린지리그를 각각 별도로 순위 산정하여 1위 5점 · 2위 3점 · 3위 1점을 부여합니다. 동률 시 승점 → 득실차 → 득점 순으로 결정합니다.</div>
+            <div class="muted" style="margin-top:8px;font-size:12px"><b>대표승점은 구간완료 처리 후에만 반영됩니다.</b> 슈퍼리그와 챌린지리그에 각각 2026년은 1위 5점 · 2위 3점 · 3위 1점, 2027년부터는 1위 7점 · 2위 4점 · 3위 2점을 부여합니다. 동률 시 승점 → 득실차 → 득점 순으로 결정합니다.</div>
           </div>
           <div class="muted" style="margin-top:8px;font-size:12.5px">선택한 시즌별로 저장되며, 경기 기록 조회의 상반기·하반기 범위와 관련 누계 계산에 사용됩니다.</div>
         </div>
@@ -637,11 +637,11 @@
 
     <div class="grid g2 ability-rule-grid" id="abilityRulePanels" data-ability-admin hidden style="margin-bottom:16px">
       <div class="card">
-        <div class="sec-t">경기기록 → 성장·감점·FORM · V3.25.136</div>
+        <div class="sec-t">경기기록 → 성장·감점·FORM · V3.25.137</div>
         <div id="abilityGrowthRules"></div>
       </div>
       <div class="card">
-        <div class="sec-t">SoccerBee → 축별 초기값·재측정 · V3.25.136</div>
+        <div class="sec-t">SoccerBee → 축별 초기값·재측정 · V3.25.137</div>
         <div id="abilitySoccerbeeRules"></div>
       </div>
     </div>
@@ -820,12 +820,12 @@
         </div>
         <div class="record-field">
           <label>승점 방식</label>
-          <div class="rep-toggle-box" style="cursor:default">구간별 선택 · 대표 5/3/1 또는 개별 승3/무1/패0</div>
+          <div class="rep-toggle-box" style="cursor:default">구간별 선택 · 시즌별 대표승점 또는 개별 승3/무1/패0</div>
         </div>
       </div>
       <div class="rep-admin-help">
         <b>운영 방식:</b> 시즌별로 상반기와 하반기를 분리하고 각 반기의 <b>구간 횟수(최대 4개)</b>와 <b>시작일·종료일</b>을 설정합니다. 각 구간의 <b>승점 방식</b>에서 대표승점 또는 개별승점을 선택합니다.<br>
-        <b>대표승점</b>은 슈퍼·챌린지를 각각 순위 산정하여 1위 5점 · 2위 3점 · 3위 1점을 부여하며, <b>구간완료 후에만</b> 반영됩니다. <b>개별승점</b>은 해당 구간의 실제 경기 승점(승 3 · 무 1 · 패 0)을 팀별로 즉시 반영합니다. 날짜나 승점 방식을 수정하면 구간완료 상태는 자동 해제됩니다.
+        <b>대표승점</b>은 슈퍼·챌린지의 각 순위에 2026년은 5·3·1점, 2027년부터는 7·4·2점을 부여하며, <b>구간완료 후에만</b> 반영됩니다. <b>개별승점</b>은 해당 구간의 실제 경기 승점(승 3 · 무 1 · 패 0)을 팀별로 즉시 반영합니다. 날짜나 승점 방식을 수정하면 구간완료 상태는 자동 해제됩니다.
       </div>
     </div>
 
@@ -954,7 +954,7 @@
     </div>
   </section>
   <footer class="page-status-footer" aria-label="프로그램 버전 및 공유 기록 상태">
-  <div class="release-version" aria-label="현재 프로그램 버전">GGFC · V3.25.136</div>
+  <div class="release-version" aria-label="현재 프로그램 버전">GGFC · V3.25.137</div>
   <section class="cloud-status" id="cloudStatus" role="status" aria-live="polite"><span id="cloudStatusText">공유 기록을 확인하고 있습니다…</span>
     <div class="cloud-actions"><button id="cloudRetry" class="btn sm" hidden>공유 저장 재시도</button><button id="cloudDownload" class="btn sm" hidden>미저장 내용 내려받기</button><button id="cloudReload" class="btn sm" hidden>서버 기록 다시 받기</button></div>
   </section>
@@ -1163,7 +1163,7 @@
 <input type="file" id="soccerbeeFilepick" accept=".xlsx" hidden>
 
 <script defer src="firebase-config.js"></script>
-<script defer src="assets/ggfc-sync.js?v=1b7d7abbc0e6e8b3"></script>
+<script defer src="assets/ggfc-sync.js?v=a2f29812f65af565"></script>
 <script defer src="assets/ggfc-mobile.js?v=c20b2172faca98fb"></script>
 <script defer src="assets/ggfc-details.js?v=51451d32cb9f69cd"></script>
 <script defer src="assets/ggfc-squad.js?v=3072ee72c3931736"></script>
@@ -1188,7 +1188,7 @@
 <script defer src="assets/ggfc-soccerbee-v2.js?v=e7871bfe1e24d112"></script>
 <script defer src="assets/ggfc-ability-model-admin.js?v=7c8102777bb9f2a8"></script>
 <script defer src="assets/ggfc-soccerbee-impact.js?v=50a51e757645ed50"></script>
-<script defer src="assets/ggfc-app.js?v=7969956124c15d1b"></script>
+<script defer src="assets/ggfc-app.js?v=f6fe4c25b09ad85e"></script>
 <script defer src="assets/ggfc-public-counters.js?v=8f1147e0b5e2c28a"></script>
 <script defer src="assets/ggfc-counter-reviews.js?v=02417870ba7221e3"></script>
 <script defer src="assets/ggfc-match-records.js?v=bff6149deb170391"></script>

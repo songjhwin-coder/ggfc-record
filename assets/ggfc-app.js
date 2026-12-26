@@ -5157,6 +5157,9 @@ function representativeLeagueMembershipForSegment(sourceList,year,asOf){
   }
   return out;
 }
+function representativeRankPoints(year){
+  return Number(year)>=2027?[7,4,2]:[5,3,1];
+}
 function representativeFinalSnapshotForSegment(year,seg,half=""){
   const start=normDate(seg&&seg.s), end=normDate(seg&&seg.e);
   const sourceList=uniqueRecordMatches(representativeEligibleMatches().filter(m=>{
@@ -5165,12 +5168,13 @@ function representativeFinalSnapshotForSegment(year,seg,half=""){
   }));
   const membership=representativeLeagueMembershipForSegment(sourceList,String(year),end);
   const stats=statsFromMatches(sourceList);
+  const rankPoints=representativeRankPoints(year);
   const finalPoints={}, finalStandings={A:[],B:[]};
   ["A","B"].forEach(code=>{
     const leagueTeams=stats.filter(t=>membership[t.team]===code)
       .sort((a,b)=>b.pts-a.pts || (b.gf-b.ga)-(a.gf-a.ga) || b.gf-a.gf || a.team.localeCompare(b.team));
     finalStandings[code]=leagueTeams.map((t,i)=>({rank:i+1,team:t.team,pts:t.pts,gd:t.gf-t.ga,gf:t.gf}));
-    [5,3,1].forEach((point,i)=>{const t=leagueTeams[i];if(t) finalPoints[t.team]=point;});
+    rankPoints.forEach((point,i)=>{const t=leagueTeams[i];if(t) finalPoints[t.team]=point;});
   });
   return {finalPoints,finalStandings,finalGames:sourceList.length,finalizedAt:new Date().toISOString()};
 }
@@ -5203,9 +5207,11 @@ function representativePointsDetailForList(list,info,options){
   /* 팀순위 조회에서 시즌이 명시되면 경기 유무와 관계없이 그 시즌의 저장 설정을 직접 읽는다. */
   const years=(explicitYear&&parseInt(explicitYear,10)>=2026?[explicitYear]:queryYears).sort();
   const eligibleAll=representativeEligibleMatches();
+  const legacyRankPoints=representativeRankPoints(2026);
 
   years.forEach(y=>{
     const cfg=seasonCfg(y);
+    const rankPoints=representativeRankPoints(y);
     ["H1","H2"].forEach(halfKey=>{
       const halfList=(cfg.repSegments&&cfg.repSegments[halfKey])||[];
       halfList.forEach((seg,segIndex)=>{
@@ -5244,14 +5250,17 @@ function representativePointsDetailForList(list,info,options){
         if(!descriptor.enabled || !descriptor.inQuery){segments.push(descriptor);return;}
         if(mode==="REP" && !descriptor.complete){segments.push(descriptor);return;}
 
-        /* 관리자가 구간완료한 대표승점 구간은 완료 시점에 저장한 최종 순위 스냅샷을 우선 사용한다.
-           이렇게 하면 이후 조회기간/대회필터가 달라져도 확정된 5·3·1점이 팀순위에서 사라지지 않는다. */
+        /* 완료 시점에 저장한 순위를 사용한다. 구버전에서 확정한 2027년 이후 구간의 점수도 시즌 기준으로 표시한다. */
         if(mode==="REP" && descriptor.complete && seg.finalPoints && typeof seg.finalPoints==='object'){
-          Object.entries(seg.finalPoints).forEach(([team,point])=>{ totals[team]=(totals[team]||0)+Number(point||0); });
+          const finalPoints=Object.fromEntries(Object.entries(seg.finalPoints).map(([team,point])=>{
+            const value=Number(point||0), legacyRank=legacyRankPoints.indexOf(value);
+            return [team,legacyRank<0?value:rankPoints[legacyRank]];
+          }));
+          Object.entries(finalPoints).forEach(([team,point])=>{ totals[team]=(totals[team]||0)+point; });
           const standings=(seg.finalStandings&&typeof seg.finalStandings==='object')?seg.finalStandings:{};
           ["A","B"].forEach(code=>{
             const rows=Array.isArray(standings[code])?standings[code]:[];
-            const awards=rows.slice(0,3).map(r=>({rank:Number(r.rank||0),team:r.team,appliedPoint:Number(seg.finalPoints[r.team]||0),repPoint:Number(seg.finalPoints[r.team]||0),pts:Number(r.pts||0),gd:Number(r.gd||0),gf:Number(r.gf||0)}));
+            const awards=rows.slice(0,3).map(r=>({rank:Number(r.rank||0),team:r.team,appliedPoint:Number(finalPoints[r.team]||0),repPoint:Number(finalPoints[r.team]||0),pts:Number(r.pts||0),gd:Number(r.gd||0),gf:Number(r.gf||0)}));
             descriptor.leagues.push({code,label:leagueGroupLabel(code)||code,teams:rows.length,awards});
           });
           descriptor.games=Number(seg.finalGames||0);
@@ -5267,7 +5276,7 @@ function representativePointsDetailForList(list,info,options){
             .sort((a,b)=>b.pts-a.pts || (b.gf-b.ga)-(a.gf-a.ga) || b.gf-a.gf || a.team.localeCompare(b.team));
           const awards=[];
           if(mode==="REP"){
-            [5,3,1].forEach((appliedPoint,i)=>{
+            rankPoints.forEach((appliedPoint,i)=>{
               const t=leagueTeams[i]; if(!t) return;
               totals[t.team]=(totals[t.team]||0)+appliedPoint;
               awards.push({rank:i+1,team:t.team,appliedPoint,repPoint:appliedPoint,pts:t.pts,gd:t.gf-t.ga,gf:t.gf});
@@ -7918,7 +7927,8 @@ function representativeHalfSignature(list){
 }
 function representativeSegmentCard(seg,index,half){
   const done=seg&&seg.complete===true, halfLabel=repHalfName(half), mode=String(seg&&seg.mode||"REP").toUpperCase()==="IND"?"IND":"REP";
-  const cfg=seasonCfg(repAdminYear||String(new Date().getFullYear()));
+  const year=repAdminYear||String(new Date().getFullYear()), cfg=seasonCfg(year);
+  const rankPointLabel=representativeRankPoints(year).map((point,i)=>(i+1)+'위 '+point).join(' / ');
   const minDate=half==="H2"?cfg.h2s:cfg.h1s, maxDate=half==="H2"?cfg.h2e:cfg.h1e;
   return '<div class="rep-admin-segment'+(done?' complete':'')+'" data-rep-admin-index="'+index+'" data-rep-half="'+half+'">'+
     '<div class="rep-admin-segment-head"><span>'+halfLabel+' '+index+'구간</span><span><span class="rep-mode-chip'+(mode==='IND'?' ind':'')+'" data-rep-mode-chip>'+(mode==='IND'?'개별승점':'대표승점')+'</span> <span class="rep-status-chip'+(done?'':' off')+'" data-rep-status>'+(done?'완료':'미완료')+'</span></span></div>'+
@@ -7926,7 +7936,7 @@ function representativeSegmentCard(seg,index,half){
       '<div class="record-field"><label>'+index+'구간 시작일</label><input type="date" data-rep-date="start" min="'+esc(minDate)+'" max="'+esc(maxDate)+'" value="'+esc(seg&&seg.s||'')+'"></div>'+
       '<div class="record-field"><label>'+index+'구간 종료일</label><input type="date" data-rep-date="end" min="'+esc(minDate)+'" max="'+esc(maxDate)+'" value="'+esc(seg&&seg.e||'')+'"></div>'+
     '</div>'+
-    '<div class="record-field rep-admin-segment-mode"><label>승점 방식</label><select data-rep-mode><option value="REP"'+(mode==='REP'?' selected':'')+'>대표승점 · 리그별 1위 5 / 2위 3 / 3위 1</option><option value="IND"'+(mode==='IND'?' selected':'')+'>개별승점 · 경기 승 3 / 무 1 / 패 0</option></select></div>'+
+    '<div class="record-field rep-admin-segment-mode"><label>승점 방식</label><select data-rep-mode><option value="REP"'+(mode==='REP'?' selected':'')+'>대표승점 · 리그별 '+rankPointLabel+'</option><option value="IND"'+(mode==='IND'?' selected':'')+'>개별승점 · 경기 승 3 / 무 1 / 패 0</option></select></div>'+
     '<div class="rep-admin-segment-foot"><label class="rep-admin-complete"><input type="checkbox" data-rep-complete'+(done?' checked':'')+'> 구간완료</label><span class="muted" style="font-size:11px">대표승점은 완료 후 반영 · 개별승점은 경기별 즉시 반영</span></div>'+
   '</div>';
 }
