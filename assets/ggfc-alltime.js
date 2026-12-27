@@ -149,19 +149,18 @@ function allTimeAwardPerson(name,{useBundledPhoto=true}={}){
  return '<span class="at-award-person">'+historicalPersonPhoto(name,photo)+'<span>'+esc(name)+'</span></span>';
 }
 function atValue(v){return v==null?'—':Number(v).toLocaleString('ko-KR');}
-function allTimeWinningManagers(rows,recent=[]){
+function allTimeWinningManagers(rows){
  const totals=new Map();
- const additions=recent.filter(row=>row.field&&normalizePlayerMatchKey(row.director)).map(row=>({
-  name:row.director,league:0,fa:0,champs:0,[row.field]:1
- }));
- for(const row of [...rows,...additions]){
-  const key=normalizePlayerMatchKey(row.name);
-  if(!totals.has(key))totals.set(key,{name:row.name,league:0,fa:0,champs:0,total:0});
+ for(const row of rows){
+  const director=String(row.director||'').trim();
+  const key=bestManagerAwardNote(director)?'':normalizePlayerMatchKey(director);
+  const field=allTimeTitleCompetition(row.title)?.field||'other';
+  if(!totals.has(key))totals.set(key,{name:key?director:'',league:0,fa:0,champs:0,other:0,total:0});
   const entry=totals.get(key);
-  for(const field of ['league','fa','champs'])entry[field]+=row[field];
-  entry.total=entry.league+entry.fa+entry.champs;
+  entry[field]++;
+  entry.total++;
  }
- return [...totals.values()].sort((a,b)=>b.total-a.total||compareNamesKo(a.name,b.name));
+ return [...totals.values()].sort((a,b)=>Number(!a.name)-Number(!b.name)||b.total-a.total||compareNamesKo(a.name,b.name));
 }
 function allTimeAwardTeamName(team){
  const settings=DB.settings||{},names=settings.teamNames||{},logos=settings.teamLogos||{};
@@ -180,7 +179,7 @@ function allTimeTitleCompetition(title){
   (isRegularComp(title)?AT_TEAM_TITLE_COMPETITIONS[0]:null);
 }
 function allTimeRecentChampionships(){
- // The three archive sheets already own all title totals through 2025.
+ // Archive sources account for titles through 2025.
  const today=recordToday(),titles=new Map();
  for(const row of window.GGFCManagers.championshipRows()){
   if(row.date<'2026-01-01'||row.date>today)continue;
@@ -196,6 +195,12 @@ function allTimeRecentChampionships(){
   }
  }
  return [...titles.values()];
+}
+function allTimeTeamTitleRecords(){
+ const archive=allTimeAwardRows('historicTeamTitles').filter(row=>row.year<2026);
+ const recent=allTimeRecentChampionships();
+ const sources=[archive.length?AT_AWARD_SHEETS.historicTeamTitles.name:'',recent.length?'우승기록':''].filter(Boolean);
+ return {rows:[...archive,...recent],sources};
 }
 function allTimeTeamTitlesHtml(rows){
  const teams=new Map();
@@ -231,19 +236,24 @@ function allTimeTeamTitlesHtml(rows){
  }).join('')+'</div>';
 }
 function allTimeAwardsHtml(kind){
- const sheet=AT_AWARD_SHEETS[kind],archive=allTimeAwardRows(kind);
+ const sheet=AT_AWARD_SHEETS[kind];
  const isChampionship=kind==='historicTeamTitles'||kind==='winningManagers';
- const recent=isChampionship?allTimeRecentChampionships():[];
- const rows=kind==='historicTeamTitles'?[...archive.filter(row=>row.year<2026),...recent]:archive;
- const managers=kind==='winningManagers'?allTimeWinningManagers(rows,recent):[];
- if(!rows.length&&!managers.length)return '<section class="at-empty"><b>'+sheet.label+' 기록이 없습니다.</b>'+
-  (admin?'<p>데이터 관리에서 「'+sheet.name+(isChampionship?'」 또는 「우승기록':'')+'」 시트가 포함된 엑셀을 업로드하세요.</p>':'')+'</section>';
- const head='<div class="at-table-caption at-award-caption at-hall-panel-title"><h3>'+sheet.label+'</h3><span>'+esc(recent.length?(archive.length?sheet.name+' · 우승기록':'우승기록'):sheet.name)+' 시트</span></div>';
+ const {rows,sources}=isChampionship?allTimeTeamTitleRecords():{rows:allTimeAwardRows(kind),sources:[sheet.name]};
+ if(!rows.length){
+  const importHint=isChampionship?'「18~25 팀 우승기록」 또는 「우승기록」':'「'+sheet.name+'」';
+  return '<section class="at-empty"><b>'+sheet.label+' 기록이 없습니다.</b>'+
+   (admin?'<p>데이터 관리에서 '+importHint+' 시트가 포함된 엑셀을 업로드하세요.</p>':'')+'</section>';
+ }
+ const head='<div class="at-table-caption at-award-caption at-hall-panel-title"><h3>'+sheet.label+'</h3><span>'+esc(sources.join(' · '))+' 시트</span></div>';
  if(kind==='historicTeamTitles')return head+allTimeTeamTitlesHtml(rows);
+ const managers=kind==='winningManagers'?allTimeWinningManagers(rows):[];
  let columns,display,bestIndex=-1;
  if(kind==='winningManagers'){
-  columns=['감독','정규리그','FA컵','챔스','합계'];
-  display=managers.map(row=>[allTimeAwardPerson(row.name),atValue(row.league),atValue(row.fa),atValue(row.champs),'<b>'+atValue(row.total)+'</b>']);
+  const competitions=[['league','정규리그'],['fa','FA컵'],['champs','챔스']];
+  if(managers.some(row=>row.other))competitions.push(['other','기타 대회']);
+  columns=['감독',...competitions.map(([,label])=>label),'합계'];
+  display=managers.map(row=>[row.name?allTimeAwardPerson(row.name):'<span class="at-award-pending">감독 미기재</span>',
+   ...competitions.map(([field])=>atValue(row[field])),'<b>'+atValue(row.total)+'</b>']);
  }else if(kind==='bestManagers'){
   columns=['연도','감독'];
   const recipient=({director,team})=>{
@@ -274,7 +284,8 @@ function allTimeAwardsHtml(kind){
    '<span class="at-award-feature-tag">'+year+'년 · 베스트 감독</span>'+director+'</div></article>';
   return head+'<div class="at-award-layout">'+feature+table+'</div>';
  }
- const note=kind==='winningManagers'&&display.length<rows.length+recent.filter(row=>row.field).length?'<p class="at-footnote">같은 이름의 감독 기록이 여러 행에 있으면 대회별 횟수를 합산합니다.</p>':'';
+ const note=kind==='winningManagers'&&display.length<rows.length?'<p class="at-footnote">한 감독의 여러 우승 기록을 대회별로 합산합니다.</p>':'';
+ if(kind==='winningManagers'&&!managers[0].name)return head+table+note;
  const feature='<article class="at-award-feature" aria-label="'+sheet.label+' 대표 기록">'+
   '<div class="at-award-feature-main"><span class="at-award-feature-tag">'+
   (kind==='winningManagers'?'WINNING MANAGERS':display[0][0]+'년 · 갈롱도르')+'</span>'+

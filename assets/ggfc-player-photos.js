@@ -15,7 +15,7 @@ const GGFCPlayerPhotos=(()=>{
   const found=new Map(),add=name=>{name=String(name||'').normalize('NFKC').trim();if(name&&!isOwnGoalPlayer(name)&&!found.has(key(name)))found.set(key(name),name);};
   (DB.roster||[]).forEach(r=>add(r.player));
   (DB.settings?.allTimeRecords?.rows||[]).forEach(r=>add(r.player));
-  allTimeAwardRows('winningManagers').forEach(row=>add(row.name));
+  for(const {director} of allTimeTeamTitleRecords().rows)if(!bestManagerAwardNote(director))add(director);
   allTimeAwardRows('gallondor').forEach(row=>{if(!gallondorRecordNote(row.name))add(row.name);});
   for(const {director} of allTimeAwardRows('bestManagers'))if(!bestManagerAwardNote(director))add(director);
   for(const row of [...(DB.settings?.teamSquads||[]),...(DB.settings?.leadershipHistory?.rows||[])]) (row.members||[]).forEach(m=>add(m.player));
