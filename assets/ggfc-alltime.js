@@ -10,11 +10,11 @@ const AT_AWARD_SHEETS={
  gallondor:{name:'갈롱도르',label:'갈롱도르',subtitle:'연도별 수상 기록',columns:{
   year:['년도','연도'],name:['이름','수상자','선수','선수명']
  }},
- bestManagers:{name:'감독상',label:'베스트 감독',subtitle:'반기별 감독·코치',columns:{
-  year:['년도','연도'],half:['상하반기','반기'],director:['감독','감독명'],coach:['코치','코치명']
+ bestManagers:{name:'감독상',label:'베스트 감독',subtitle:'연도별 감독상',optional:['team'],columns:{
+  year:['년도','연도'],director:['감독','감독명'],team:['팀명','팀','소속팀']
  }},
- historicTeamTitles:{name:'18~25 팀 우승기록',label:'팀 우승기록',subtitle:'팀별·대회별 우승',columns:{
-  title:['우승명','대회'],year:['년도','연도'],segment:['구간'],half:['상하반기','반기'],team:['우승팀','팀']
+ historicTeamTitles:{name:'18~25 팀 우승기록',label:'팀 우승기록',subtitle:'팀별·대회별 우승',optional:['director'],columns:{
+  title:['우승명','대회'],year:['년도','연도'],segment:['구간'],half:['상하반기','반기'],team:['우승팀','팀'],director:['우승감독','감독','감독명']
  }}
 };
 function allTimeAwardSheetKind(name){
@@ -23,8 +23,8 @@ function allTimeAwardSheetKind(name){
 }
 function validateAllTimeAwardHeaders(kind,headers){
  const sheet=AT_AWARD_SHEETS[kind],keys=new Set(headers.map(v=>atHeader(v).toUpperCase()));
- const missing=Object.values(sheet.columns).filter(aliases=>!aliases.some(v=>keys.has(atHeader(v).toUpperCase())));
- if(missing.length)throw Error(sheet.name+' 시트의 필수 열을 확인하세요. '+missing.map(aliases=>aliases[0]).join(', '));
+ const missing=Object.entries(sheet.columns).filter(([field,aliases])=>!sheet.optional?.includes(field)&&!aliases.some(v=>keys.has(atHeader(v).toUpperCase())));
+ if(missing.length)throw Error(sheet.name+' 시트의 필수 열을 확인하세요. '+missing.map(([,aliases])=>aliases[0]).join(', '));
 }
 function allTimeAwardYear(value,error){
  const match=String(value).match(/^((?:19|20|21)\d{2})\s*년?$/);
@@ -45,7 +45,10 @@ function applyAllTimeAwardRows(kind,objects){
    for(const field of ['league','fa','champs'])row[field]=atCount(row[field],error+sheet.columns[field][0],0);
   }else{
    row.year=allTimeAwardYear(row.year,error);
-   if(kind==='bestManagers'&&!normHalf(row.half))throw Error(error+'상반기 또는 하반기를 입력하세요.');
+   if(kind==='bestManagers'){
+    const half=normHalf(values.get('상하반기')||values.get('반기'));
+    if(half)row.half=half;
+   }
    if(kind==='gallondor'&&!row.name)throw Error(error+'수상자 이름이나 비고를 입력하세요.');
    if(kind==='historicTeamTitles'&&(!row.title||!row.team))throw Error(error+'우승명과 우승팀을 입력하세요.');
   }
@@ -61,7 +64,8 @@ function allTimeAwardRows(kind){
 function exportAllTimeAwardSheets(){
  return Object.entries(AT_AWARD_SHEETS).filter(([kind])=>DB.settings?.historicalAwards?.[kind]).map(([kind,sheet])=>({
   name:sheet.name,head:Object.values(sheet.columns).map(aliases=>aliases[0]).join(','),
-  rows:allTimeAwardRows(kind).map(row=>Object.keys(sheet.columns).map(field=>row[field]??''))
+  rows:allTimeAwardRows(kind).filter(row=>kind!=='bestManagers'||!normHalf(row.half))
+   .map(row=>Object.keys(sheet.columns).map(field=>row[field]??''))
  }));
 }
 function validateAllTimeHeaders(headers){
@@ -121,8 +125,22 @@ function gallondorRecordNote(name){
  return /^(코로나(?:19)?|미시상|미개최|취소|없음|[-—])$/.test(atHeader(name));
 }
 function bestManagerAwardNote(name){
- if(!name||/^\?+$/.test(atHeader(name)))return '미정';
+ if(!name||/^(미정|\?+)$/.test(atHeader(name)))return '미정';
  return gallondorRecordNote(name)?name:'';
+}
+function bestManagerAwardsByYear(rows){
+ const years=new Map();
+ for(const row of rows){
+  const year=Number(row.year), key=normalizePlayerMatchKey(row.director);
+  if(!years.has(year))years.set(year,new Map());
+  // Archived half-season winners do not establish the annual award.
+  const annual=years.get(year);
+  if(!normHalf(row.half)&&!annual.has(key))annual.set(key,row);
+ }
+ return [...years].sort(([a],[b])=>b-a).map(([year,entries])=>{
+  const directors=[...entries.values()], awarded=directors.filter(row=>!bestManagerAwardNote(row.director));
+  return {year,directors:awarded.length?awarded:directors.slice(0,1),awarded:awarded.length>0};
+ });
 }
 const AT_AWARD_PORTRAITS=new Set(['신인철','이준일','김범준','김용호','남진전','신성민','이성진','강동훈','진기현','김호진']);
 function allTimeAwardPerson(name,{useBundledPhoto=true}={}){
@@ -202,7 +220,8 @@ function allTimeTeamTitlesHtml(rows){
    const seasons=titles.slice().sort((a,b)=>b.year-a.year).map(row=>{
     const segment=row.segment&&(/^\d+$/.test(row.segment)?row.segment+'구간':row.segment);
     const detail=[row.half,segment].filter(Boolean).join(' · ');
-    return '<li><b>'+esc(row.year)+'년</b>'+(detail?'<span>'+esc(detail)+'</span>':'')+'</li>';
+    return '<li><span class="at-title-period"><b>'+esc(row.year)+'년</b>'+(detail?'<span>'+esc(detail)+'</span>':'')+'</span>'+
+     (row.director?'<strong class="at-title-director" title="우승 감독">'+esc(row.director)+'</strong>':'')+'</li>';
    }).join('');
    return '<section class="at-title-competition" data-at-title-competition="'+esc(label)+'"><h5>'+esc(label)+'<span>'+titles.length+'회</span></h5>'+
     (seasons?'<ul aria-label="'+esc(label)+' 우승 시즌">'+seasons+'</ul>':'')+'</section>';
@@ -215,7 +234,7 @@ function allTimeAwardsHtml(kind){
  const sheet=AT_AWARD_SHEETS[kind],archive=allTimeAwardRows(kind);
  const isChampionship=kind==='historicTeamTitles'||kind==='winningManagers';
  const recent=isChampionship?allTimeRecentChampionships():[];
- const rows=kind==='historicTeamTitles'?[...archive,...recent]:archive;
+ const rows=kind==='historicTeamTitles'?[...archive.filter(row=>row.year<2026),...recent]:archive;
  const managers=kind==='winningManagers'?allTimeWinningManagers(rows,recent):[];
  if(!rows.length&&!managers.length)return '<section class="at-empty"><b>'+sheet.label+' 기록이 없습니다.</b>'+
   (admin?'<p>데이터 관리에서 「'+sheet.name+(isChampionship?'」 또는 「우승기록':'')+'」 시트가 포함된 엑셀을 업로드하세요.</p>':'')+'</section>';
@@ -226,14 +245,18 @@ function allTimeAwardsHtml(kind){
   columns=['감독','정규리그','FA컵','챔스','합계'];
   display=managers.map(row=>[allTimeAwardPerson(row.name),atValue(row.league),atValue(row.fa),atValue(row.champs),'<b>'+atValue(row.total)+'</b>']);
  }else if(kind==='bestManagers'){
-  columns=['연도','반기','감독','코치'];
-  const recipient=name=>{
-   const note=bestManagerAwardNote(name);
-   return note?'<span class="at-award-pending">'+esc(note)+'</span>':allTimeAwardPerson(name,{useBundledPhoto:false});
+  columns=['연도','감독'];
+  const recipient=({director,team})=>{
+   const note=bestManagerAwardNote(director);
+   if(note)return '<span class="at-award-pending">'+esc(note)+'</span>';
+   const teamName=team?teamDisplayName(allTimeAwardTeamName(team)):'';
+   return '<div class="at-best-manager">'+allTimeAwardPerson(director,{useBundledPhoto:false})+
+    (teamName?'<small class="at-best-manager-team">'+esc(teamName)+'</small>':'')+'</div>';
   };
-  const ordered=rows.slice().sort((a,b)=>b.year-a.year||normHalf(b.half).localeCompare(normHalf(a.half)));
-  bestIndex=ordered.findIndex(row=>!bestManagerAwardNote(row.director));
-  display=ordered.map(row=>[esc(row.year),esc(halfLabel(normHalf(row.half))),recipient(row.director),recipient(row.coach)]);
+  const ordered=bestManagerAwardsByYear(rows);
+  bestIndex=ordered.findIndex(({awarded})=>awarded);
+  display=ordered.map(({year,directors})=>[esc(year),directors.length?directors.map(recipient).join(''):
+   '<span class="at-award-pending">연간 수상자 미등록</span>']);
  }else{
   columns=['연도','수상자','비고'];
   display=rows.slice().sort((a,b)=>b.year-a.year).map(row=>{
@@ -246,9 +269,9 @@ function allTimeAwardsHtml(kind){
   '<tbody>'+display.map((row,i)=>'<tr'+(i===bestIndex?' class="at-award-highlight"':'')+'>'+row.map((cell,index)=>index===0?'<th scope="row">'+cell+'</th>':'<td>'+cell+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
  if(kind==='bestManagers'){
   if(bestIndex<0)return head+table;
-  const [year,half,director]=display[bestIndex];
+  const [year,director]=display[bestIndex];
   const feature='<article class="at-award-feature" aria-label="최근 베스트 감독"><div class="at-award-feature-main">'+
-   '<span class="at-award-feature-tag">'+year+'년 '+half+' · 베스트 감독</span>'+director+'</div></article>';
+   '<span class="at-award-feature-tag">'+year+'년 · 베스트 감독</span>'+director+'</div></article>';
   return head+'<div class="at-award-layout">'+feature+table+'</div>';
  }
  const note=kind==='winningManagers'&&display.length<rows.length+recent.filter(row=>row.field).length?'<p class="at-footnote">같은 이름의 감독 기록이 여러 행에 있으면 대회별 횟수를 합산합니다.</p>':'';

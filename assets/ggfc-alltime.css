@@ -291,6 +291,9 @@
   #mainContent #v-alltime .at-award-table tbody .at-award-highlight :is(th,td) {background:var(--at-tint)}
   #v-alltime .at-award-table .at-award-person>span:last-child {overflow-wrap:anywhere}
   #v-alltime .at-award-pending {color:var(--at-muted)}
+  #v-alltime .at-best-manager {display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;min-width:0}
+  #v-alltime .at-best-manager-team {color:var(--at-muted);font-weight:650;overflow-wrap:anywhere}
+  #v-alltime .at-award-feature .at-best-manager-team {color:#ffe4b9}
   #v-alltime .at-title-crests {
     display:grid;
     grid-template-columns:repeat(auto-fit,minmax(96px,1fr));
@@ -332,8 +335,10 @@
   #v-alltime .at-title-competition {border-color:var(--at-line)}
   #v-alltime .at-title-competition h5 {color:var(--at-ink);font-size:12px}
   #v-alltime .at-title-competition h5 span {color:var(--at-accent);background:var(--at-tint);font-size:clamp(13px,2vw,18px);font-variant-numeric:tabular-nums}
-  #v-alltime .at-title-competition li {border-color:var(--at-line);overflow-wrap:anywhere}
-  #v-alltime .at-title-competition li span {color:var(--at-muted)}
+  #v-alltime .at-title-competition li {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:4px;border-color:var(--at-line);overflow-wrap:anywhere}
+  #v-alltime .at-title-competition .at-title-period {display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 5px;color:var(--at-ink);font-size:inherit}
+  #v-alltime .at-title-period>span {color:var(--at-muted)}
+  #v-alltime .at-title-director {color:var(--at-ink);text-align:right}
   #v-alltime .at-empty {color:var(--at-ink);background:var(--at-paper);border-color:var(--at-line)}
   #v-alltime .at-footnote {color:var(--at-muted)}
   #v-alltime :is(button,input,.at-table-wrap):focus-visible {outline:2px solid var(--at-accent);outline-offset:2px}
