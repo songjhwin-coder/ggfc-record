@@ -100,6 +100,14 @@ function soccerBeeRoundPending(slot){
   return slot?.completed!==true&&slot?.cleared!==true;
 }
 
+function soccerBeeClearedRound(slot={},halfReset=false){
+  const cleared={...slot,date:slot.date||'',cleared:true,completed:false,checked:[],manual:false};
+  delete cleared.assignment;
+  if(halfReset&&(slot.cleared!==true||slot.clearedByHalfReset===true))cleared.clearedByHalfReset=true;
+  else delete cleared.clearedByHalfReset;
+  return cleared;
+}
+
 function buildSoccerBeeSchedule(plan,players,rank,regenerate,lockedRound){
   const rounds=Array.from({length:plan.roundCount},(_,i)=>plan.rounds[i+1]||{});
   const completed=new Map(),projected=new Map(),carry=new Set();
@@ -192,6 +200,7 @@ function renderSoccerBeeMeasurementRoster(){
   const printButton=element('Print'),status=element('Status');
   const sheet=element('Sheet'),roster=element('Roster'),overview=element('Rounds');
   const resetButton=element('Reset'),resetForm=element('ResetForm'),clearButton=element('ClearRound');
+  const clearHalfButton=element('ClearHalf');
   const config=()=>DB.settings?.soccerbeeMeasurement||{};
   const defaultDate=normDate(config().date)||latestMatchDate()||recordToday();
   const selection=soccerBeeRoundSelection||config().selection||{};
@@ -223,13 +232,14 @@ function renderSoccerBeeMeasurementRoster(){
     resetButton.disabled=saving||editingRound||changed();
     clearButton.disabled=resetButton.disabled||!base.managed||slot().cleared===true||
       !(completed||checks().size||soccerBeeSlotPlayers(slot()).length);
+    clearHalfButton.disabled=resetButton.disabled||!base.managed||result.rounds.every(item=>item.cleared===true);
     const invalid=!count.validity.valid||!date.validity.valid||!!dateError;
     saveButton.disabled=saving||editingRound||invalid||(!changed()&&base.managed);
     completeButton.disabled=!editable();
     editButton.hidden=!completed;
     editButton.disabled=saving||!completed||(correcting?!correctionChanged():changed()||!soccerBeeSlotPlayers(slot()).length);
     editButton.textContent=correcting?'완료 기록 저장':'완료 기록 수정';
-    refreshButton.disabled=saving||editingRound||!active;
+    refreshButton.disabled=saving||editingRound||(!active&&!result.rounds.some(item=>item.clearedByHalfReset===true));
     cancelButton.disabled=saving||(!correcting&&!changed());
     printButton.disabled=saving||editingRound||invalid||!base.managed||scheduleDirty()||!slot().date||!soccerBeeSlotPlayers(slot()).length;
     overview.querySelectorAll('[data-sb-round]').forEach(button=>button.disabled=saving||editingRound);
@@ -247,6 +257,7 @@ function renderSoccerBeeMeasurementRoster(){
       else note('라운드 완료 · 측정 결과를 정정하려면 완료 기록 수정을 누르세요.');
     }
     else if(!base.managed||scheduleDirty())note('편성 미리보기입니다. 일정·명단 저장을 누르면 전체 라운드에 반영됩니다.');
+    else if(slot().clearedByHalfReset===true)note('이 반기의 명단이 초기화되었습니다. 다시 편성하려면 남은 명단 다시 배정을 눌러 주세요.');
     else if(slot().cleared===true)note('명단을 초기화한 라운드입니다. 다시 편성하려면 라운드 재설정을 눌러 주세요.');
     else if(!slot().date)note('이 라운드의 측정일을 입력하고 일정·명단 저장을 눌러 주세요.');
     else if(selected===active)note('측정한 선수만 체크한 후 라운드 완료를 누르세요. 미측정 선수는 다음 라운드에 우선 배정됩니다.');
@@ -268,8 +279,7 @@ function renderSoccerBeeMeasurementRoster(){
 
   function clearRoundSettings(){
     const saved=config().seasons?.[year.value]?.[half.value]?.rounds;
-    const cleared={...saved?.[selected],date:slot().date||'',cleared:true,completed:false,checked:[],manual:false};
-    delete cleared.assignment;
+    const cleared=soccerBeeClearedRound({...saved?.[selected],date:slot().date});
     return planSettings(selected,{rounds:{...saved,[selected]:cleared}});
   }
 
@@ -327,6 +337,7 @@ function renderSoccerBeeMeasurementRoster(){
     const rounds=result.rounds.slice(),locked=active&&active!==edit.round&&soccerBeeChecked(rounds[active-1]).size?active:null;
     const reopened={...current,date,manual:!edit.auto,assignment:edit.auto?null:{date,from,through,players}};
     delete reopened.cleared;
+    delete reopened.clearedByHalfReset;
     rounds[edit.round-1]=reopened;
     return rebuildOpenRounds(rounds,locked);
   }
@@ -394,6 +405,15 @@ function renderSoccerBeeMeasurementRoster(){
 
   function calculate(number,syncDate=true){
     const draft=edits(),rounds={...base.rounds};
+    if(draft.regenerate){
+      for(const [key,item] of Object.entries(rounds)){
+        if(item?.clearedByHalfReset!==true)continue;
+        const reopened={...item};
+        delete reopened.cleared;
+        delete reopened.clearedByHalfReset;
+        rounds[key]=reopened;
+      }
+    }
     for(const [key,value] of draft.dates)rounds[key]={...rounds[key],date:value};
     const effective={roundCount:draft.count??base.roundCount,rounds};
     active=Array.from({length:effective.roundCount},(_,i)=>i+1).find(n=>soccerBeeRoundPending(rounds[n]));
@@ -436,6 +456,12 @@ function renderSoccerBeeMeasurementRoster(){
     if(action==='clear'){
       if(clearButton.disabled||!window.confirm(selected+'R의 명단과 측정 완료 체크, 라운드 완료 상태를 초기화할까요? 측정일은 유지됩니다.'))return;
       return saveSettings(clearRoundSettings(),'선택 라운드 명단 초기화 및 공유 저장 완료');
+    }
+    if(action==='clearHalf'){
+      const label=year.value+'년 '+halfLabel(half.value);
+      if(clearHalfButton.disabled||!window.confirm(label+' 전체 라운드의 명단, 측정 완료 체크, 라운드 완료 상태를 초기화할까요? 라운드 수와 측정일은 유지됩니다.'))return;
+      const rounds=Array.from({length:base.roundCount},(_,i)=>soccerBeeClearedRound(base.rounds[i+1],true));
+      return saveSettings(sharedSettings(rounds,selected),label+' 명단 초기화 및 공유 저장 완료');
     }
     let rounds=checkedRounds(),nextRound=selected;
     if(action==='complete'){
@@ -521,6 +547,7 @@ function renderSoccerBeeMeasurementRoster(){
     draw();
   };
   clearButton.onclick=()=>{if(!clearButton.disabled)persist('clear');};
+  clearHalfButton.onclick=()=>{if(!clearHalfButton.disabled)persist('clearHalf');};
   resetButton.onclick=()=>{
     if(resetButton.disabled||!admin||!GGFC.authorized)return;
     edits().reset={round:selected,date:slot().date||'',auto:false,groups:soccerBeeGroups(slot()).map(group=>
