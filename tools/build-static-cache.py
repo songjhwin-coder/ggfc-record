@@ -29,7 +29,7 @@ theme_ref=theme_mark+'?v='+digest(root/theme_mark)[:16]
 p.write_text(re.sub(r'ggfc-gold-mark-lafc\.png(?:\?v=[\w.-]+)?',theme_ref.split('/',1)[1],s))
 # Generate the audit worker from the same calculation source, then hash lazy URLs.
 subprocess.run(['node',str(root/'tools/build-ability-audit.cjs')],check=True)
-p=root/'assets/ggfc-app.js';s=p.read_text();p.write_text(re.sub(r'(assets/ggfc-ability-audit[\w.-]*\.(?:js|css))\?v=([\w.-]+)',update_ref,s))
+p=root/'assets/ggfc-app.js';s=p.read_text();p.write_text(re.sub(r'(assets/(?:ggfc-ability-audit[\w.-]*\.(?:js|css)|ggfc-appointment-studio\.js))\?v=([\w.-]+)',update_ref,s))
 entry_pages=('index.html','mobile.html','install.html','offline.html')
 reference_files=(*entry_pages,'manifest.webmanifest')
 versioned_ref=r'((?:assets/[\w./-]+\.(?:js|css|svg)|icons/[\w./-]+\.png))\?v=([\w.-]+)'
@@ -51,7 +51,7 @@ for folder in ['assets','icons']:
   if p.suffix in ['.js','.css','.svg','.woff','.woff2','.png'] and name not in brand_sources:urls.setdefault(name,name)
 urls[theme_mark]=theme_ref
 for name in ['index.html','mobile.html','install.html','offline.html','manifest.webmanifest','app-version.json']:urls[name]=name
-lazy_names={'assets/ggfc-ability-audit.js','assets/ggfc-ability-audit.css','assets/ggfc-ability-audit-worker.js'}
+lazy_names={'assets/ggfc-ability-audit.js','assets/ggfc-ability-audit.css','assets/ggfc-ability-audit-worker.js','assets/ggfc-appointment-studio.js'}
 lazy_names.update(p.relative_to(root).as_posix() for p in (root/'assets/ggfc-award-photos').glob('*.png'))
 lazy_names.update(name for name in urls if name.startswith('assets/fonts/') and name.endswith('.woff2'))
 assets=[{'url':url,'sha256':digest(root/name)} for name,url in sorted(urls.items()) if name not in lazy_names]

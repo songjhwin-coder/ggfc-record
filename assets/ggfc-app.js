@@ -7347,7 +7347,8 @@ const MEMBER_MENUS=[
 ];
 const ADMIN_MENUS=[
  {id:'menus',label:'메뉴 공개 관리'}, {id:'photos',label:'선수 사진 관리'}, {id:'cardsettings',label:'선수 카드 설정'}, {id:'screensettings',label:'화면 설정'}, {id:'soccerbeeroster',label:'사커비 측정 명단'}, {id:'counterreviews',label:'경기기록 공유 참여 현황'}, {id:'abilityguide',label:'능력치 운영 안내'}, {id:'abilityaudit',label:'능력치 변동 분석'},
- {id:'abilitycfg',label:'선수 능력치 설정'}, {id:'rep',label:'대표승점 설정'}, {id:'data',label:'데이터 관리'}, {id:'thumbnail',label:'유튜브 썸네일'}
+ {id:'abilitycfg',label:'선수 능력치 설정'}, {id:'rep',label:'대표승점 설정'}, {id:'data',label:'데이터 관리'}, {id:'thumbnail',label:'유튜브 썸네일'},
+ {id:'appointmentstudio',label:'감독·코치 선임 발표'}
 ];
 let menuEditorDraft=null,menuSettingsDirty=false;
 let menuStartupPending=true;
@@ -7407,6 +7408,7 @@ const MENU_HEADER_COPY={
  cardsettings:['PLAYER CARDS','선수카드의 등급과 디자인을 설정합니다.'],
  screensettings:['DISPLAY SETTINGS','앱 테마와 화면에 표시할 로고를 설정합니다.'],
  soccerbeeroster:['SOCCERBEE MEASUREMENTS','라운드별 측정 대상과 완료 여부를 관리합니다.'],
+ appointmentstudio:['APPOINTMENT STUDIO','감독·코치 선임 발표 이미지를 만들고 PNG로 저장합니다.'],
  counterreviews:['SHARED MATCH RECORDS','선수별 공유 저장 참여율과 대진별 내역을 확인합니다.'],
  abilityguide:['RATING GUIDE','능력치 계산 구조와 적용 요율을 확인합니다.'],
  abilityaudit:['RATING ANALYSIS','선수의 능력치가 변한 이유를 확인합니다.'],
@@ -7617,7 +7619,36 @@ function renderAbilityAudit(){
  abilityAuditLoader.then(()=>{if(admin&&activeView==='abilityaudit')window.GGFCAbilityAudit.render(root,ABILITY_AUDIT_ASSETS);}).catch(e=>{if(admin&&activeView==='abilityaudit')root.textContent=e.message;});
 }
 
+let appointmentStudioLoader=null;
+function renderAppointmentStudio(){
+ const root=document.getElementById('appointmentStudioRoot');
+ if(!root||!admin||!GGFC.authorized||activeView!=='appointmentstudio')return;
+ if(window.GGFCAppointmentStudio){window.GGFCAppointmentStudio.mount(root);return;}
+ if(appointmentStudioLoader)return;
+ const status=document.createElement('p');
+ status.setAttribute('role','status');
+ status.textContent='선임 발표 편집기를 불러오고 있습니다…';
+ root.replaceChildren(status);
+ const script=document.createElement('script');
+ appointmentStudioLoader=script;
+ script.src='assets/ggfc-appointment-studio.js?v=4a5794af61fc55bc';
+ script.onload=()=>{
+  appointmentStudioLoader=null;
+  if(window.GGFCAppointmentStudio)renderAppointmentStudio();
+ };
+ script.onerror=()=>{
+  script.remove();appointmentStudioLoader=null;
+  if(!admin||!GGFC.authorized)return;
+  status.textContent='선임 발표 편집기를 불러오지 못했습니다. ';
+  const retry=document.createElement('button');
+  retry.type='button';retry.className='btn';retry.textContent='다시 시도';retry.onclick=renderAppointmentStudio;
+  if(root.contains(status))status.append(retry);
+ };
+ document.head.append(script);
+}
+
 function renderMenuContent(next){
+  if(next==='appointmentstudio')return renderAppointmentStudio();
   if(tournamentViews.render(next))return;
   const renderers={home:()=>window.GGFCHome.render(),manager:()=>window.GGFCManagers.render(),thumbnail:()=>window.GGFCThumbnail?.render(),abilityaudit:renderAbilityAudit,photos:renderPlayerPhotoManager,cardsettings:renderCardSettings,screensettings:renderScreenSettings,interleague:renderInterleagueStats,menus:renderMenuManagement,closed:renderMenusClosed,goalkeeper:renderGoalkeeperRanking,leadership:renderLeadership,alltime:renderAllTimeRecords,maker:renderTeamBalance,tactics:renderTeamTactics,best5:renderBest5,insights:renderInsights,dash:renderDash,team:renderTeam,squad:renderTeamSquad,player:renderPlayer,ability:renderAbility,chem:renderChem,data:renderData,rep:renderRepresentativeAdminView,abilitycfg:renderAbilityConfig,abilityguide:renderAbilityGuide,soccerbeeroster:renderSoccerBeeMeasurementRoster,counterreviews:()=>window.GGFCSharedRecordStatus?.render()};
   const result=withRenderCalculationCache(renderers[next]);
@@ -8305,6 +8336,7 @@ function setAdmin(v){
   const enteringAdmin=v&&!admin&&!memberPreviewRestoring;
   if(enteringAdmin){applyLatestDbPeriodDefaults();resetDashboardRankingDefaults();}
   admin=v;if(!v){window.GGFCAbilityAudit?.stop(true);photoAuditStop(false);const photoAuditBox=document.getElementById("playerPhotoAudit");if(photoAuditBox)photoAuditBox.hidden=true;}syncAbilityAdminControls();
+  if(!v)document.getElementById('appointmentStudioRoot')?.replaceChildren();
   document.body.classList.toggle("admin-mode", !!v);
   if(!v) $("#seasonPanel").style.display="none";
   $("#lockBadge").className="badge "+(v?"open":"locked");
