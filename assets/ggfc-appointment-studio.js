@@ -136,27 +136,29 @@ window.GGFCAppointmentStudio=(()=>{
     tx(c,'× '+count,left+step,baseline,width-step,15*unit,'#e8c27b',800,'left',koreanFont,8);
    }
   }
-  window.ggfcTeamChampionshipHeader=function(c,x,top,maxWidth,unit){
+  window.ggfcTeamChampionshipHeader=function(c,x,top,maxWidth,unit,posterWidth){
    const counts=results.get('logo')?.counts||{};
    const rows=competitions.filter(([key])=>counts[key]>0);
-   let width=maxWidth;
-   if(rows.length){
-    const boxWidth=Math.min(174*unit,maxWidth*.63),gap=13*unit;
-    width=Math.max(maxWidth-boxWidth-gap,maxWidth*.25);
-    fitText(c,state.team,width,48*unit,900,koreanFont);
-    const left=x+Math.min(width,c.measureText(state.team).width)+gap;
-    const boxTop=top+(10+(3-rows.length)*13)*unit;
-    c.save();
-    rr(c,left,boxTop,boxWidth,(8+22*rows.length)*unit,6*unit);
-    c.fillStyle='rgba(13,11,9,.75)';c.fill();
-    rows.forEach(([key,label],i)=>{
-     const baseline=boxTop+(19+22*i)*unit;
-     tx(c,label,left+8*unit,baseline,66*unit,16*unit,'#faf1df',800,'left',koreanFont,8);
-     drawStarCount(c,counts[key],left+78*unit,baseline,boxWidth-83*unit,unit);
-    });
-    c.restore();
+   if(!rows.length){
+    tx(c,state.team,x,top+64*unit,maxWidth,48*unit,'#f4eee5',900,'left',koreanFont);
+    return null;
    }
+   const badgeUnit=unit*1.5;
+   const boxWidth=174*badgeUnit,boxHeight=(8+22*rows.length)*badgeUnit;
+   const left=posterWidth*.53-boxWidth/2;
+   const boxTop=top+58*unit-boxHeight/2;
+   const width=Math.min(maxWidth,left-x-14*unit);
+   c.save();
+   rr(c,left,boxTop,boxWidth,boxHeight,6*badgeUnit);
+   c.fillStyle='rgba(13,11,9,.75)';c.fill();
+   rows.forEach(([key,label],i)=>{
+    const baseline=boxTop+(19+22*i)*badgeUnit;
+    tx(c,label,left+8*badgeUnit,baseline,82*badgeUnit,16*badgeUnit,'#faf1df',800,'left',koreanFont,8);
+    drawStarCount(c,counts[key],left+95*badgeUnit,baseline,boxWidth-100*badgeUnit,badgeUnit);
+   });
+   c.restore();
    tx(c,state.team,x,top+64*unit,width,48*unit,'#f4eee5',900,'left',koreanFont);
+   return {left,right:left+boxWidth};
   };
   function drawTotalStars(c,frame,w,h){
    const counts=results.get(frame.slot)?.counts||{};
@@ -262,10 +264,20 @@ window.GGFCAppointmentStudio=(()=>{
   const origin=JSON.stringify(location.origin);
   const bridge='<script>('+configureImageLookup.toString()+')('+origin+');('+configureChampionshipStars.toString()+')('+origin+');</'+'script>';
   const teamNameDraw="tx(c,state.team,textX,top+64*unit,leftMax,48*unit,'#f4eee5',900,'left',koreanFont);";
+  const seasonDraw="tracked(c,state.season,textX,top+104*unit,24*unit,2.0*unit,accent,800,'left',leftMax);";
+  const announcementDraw="tracked(c,state.eyebrow,w-margin,top+60*unit,19*unit,1.8*unit,accent,800,'right',rightMax);";
+  const dateDraw="tx(c,state.date,w-margin,top+90*unit,w*.4,18*unit,'#bdb6aa',600,'right',koreanFont);";
+  const teamHeaderDraw=`let teamAwards=null;
+   if(typeof ggfcTeamChampionshipHeader==="function")teamAwards=ggfcTeamChampionshipHeader(c,textX,top,leftMax,unit,w);
+   else ${teamNameDraw}
+   const announcementWidth=teamAwards?w-margin-teamAwards.right-14*unit:rightMax;`;
   const projectApply='state=next;pics=nextPics;sync();';
   const displayRestore="for(const key of ['showTopTitleStars','showBottomTitleBox'])if(typeof project.data[key]==='boolean')next[key]=project.data[key];";
   frame.srcdoc=documentSource.replace('<head>','<head>'+policy)
-   .replace(teamNameDraw,'if(typeof ggfcTeamChampionshipHeader==="function")ggfcTeamChampionshipHeader(c,textX,top,leftMax,unit);else '+teamNameDraw)
+   .replace(teamNameDraw,teamHeaderDraw)
+   .replace(seasonDraw,seasonDraw.replace('leftMax','teamAwards?Math.min(leftMax,teamAwards.left-textX-14*unit):leftMax'))
+   .replace(announcementDraw,announcementDraw.replace('rightMax','Math.min(rightMax,announcementWidth)'))
+   .replace(dateDraw,dateDraw.replace('w*.4','teamAwards?Math.min(w*.4,announcementWidth):w*.4'))
    .replace(projectApply,displayRestore+projectApply)
    .replace('</body>',bridge+'</body>');
   const running=new Map();
