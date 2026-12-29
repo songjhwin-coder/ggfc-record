@@ -7408,7 +7408,7 @@ const MENU_HEADER_COPY={
  cardsettings:['PLAYER CARDS','선수카드의 등급과 디자인을 설정합니다.'],
  screensettings:['DISPLAY SETTINGS','앱 테마와 화면에 표시할 로고를 설정합니다.'],
  soccerbeeroster:['SOCCERBEE MEASUREMENTS','라운드별 측정 대상과 완료 여부를 관리합니다.'],
- appointmentstudio:['APPOINTMENT STUDIO','감독·코치 선임 발표 이미지를 만들고 PNG로 저장합니다.'],
+ appointmentstudio:['APPOINTMENT STUDIO','팀명과 선임자 이름을 입력해 등록 이미지를 불러오고 발표 포스터를 만듭니다.'],
  counterreviews:['SHARED MATCH RECORDS','선수별 공유 저장 참여율과 대진별 내역을 확인합니다.'],
  abilityguide:['RATING GUIDE','능력치 계산 구조와 적용 요율을 확인합니다.'],
  abilityaudit:['RATING ANALYSIS','선수의 능력치가 변한 이유를 확인합니다.'],
@@ -7620,10 +7620,23 @@ function renderAbilityAudit(){
 }
 
 let appointmentStudioLoader=null;
+function appointmentStudioImageSources(slot,value,season){
+ if(slot==='logo')return [teamLogo(allTimeAwardTeamName(value))].filter(Boolean);
+ const key=normalizePlayerMatchKey(value);
+ const archive=allTimeRows();
+ const names=new Set([...DB.roster,...archive].filter(row=>normalizePlayerMatchKey(row.player)===key).map(row=>row.player));
+ const name=names.has(value)?value:names.size===1?[...names][0]:value;
+ const direct=uploadedPlayerPhoto(name);
+ if(names.size>1&&!names.has(name))return direct?[direct]:[];
+ const year=season.match(/(?:19|20|21)\d{2}/)?.[0]||'';
+ const roster=selectPlayerRoster(name,year);
+ const older=archive.find(row=>row.player===name);
+ return [...new Set([direct,roster?.photoCutout,roster?.photo,older?.photoCutout,older?.photo].flatMap(playerPhotoCandidates))];
+}
 function renderAppointmentStudio(){
  const root=document.getElementById('appointmentStudioRoot');
  if(!root||!admin||!GGFC.authorized||activeView!=='appointmentstudio')return;
- if(window.GGFCAppointmentStudio){window.GGFCAppointmentStudio.mount(root);return;}
+ if(window.GGFCAppointmentStudio){window.GGFCAppointmentStudio.mount(root,appointmentStudioImageSources,()=>admin&&GGFC.authorized);return;}
  if(appointmentStudioLoader)return;
  const status=document.createElement('p');
  status.setAttribute('role','status');
@@ -7631,7 +7644,7 @@ function renderAppointmentStudio(){
  root.replaceChildren(status);
  const script=document.createElement('script');
  appointmentStudioLoader=script;
- script.src='assets/ggfc-appointment-studio.js?v=4a5794af61fc55bc';
+ script.src='assets/ggfc-appointment-studio.js?v=78ae8acff1251e23';
  script.onload=()=>{
   appointmentStudioLoader=null;
   if(window.GGFCAppointmentStudio)renderAppointmentStudio();
@@ -8336,7 +8349,7 @@ function setAdmin(v){
   const enteringAdmin=v&&!admin&&!memberPreviewRestoring;
   if(enteringAdmin){applyLatestDbPeriodDefaults();resetDashboardRankingDefaults();}
   admin=v;if(!v){window.GGFCAbilityAudit?.stop(true);photoAuditStop(false);const photoAuditBox=document.getElementById("playerPhotoAudit");if(photoAuditBox)photoAuditBox.hidden=true;}syncAbilityAdminControls();
-  if(!v)document.getElementById('appointmentStudioRoot')?.replaceChildren();
+  if(!v){window.GGFCAppointmentStudio?.unmount();document.getElementById('appointmentStudioRoot')?.replaceChildren();}
   document.body.classList.toggle("admin-mode", !!v);
   if(!v) $("#seasonPanel").style.display="none";
   $("#lockBadge").className="badge "+(v?"open":"locked");
