@@ -76,6 +76,87 @@ window.GGFCAppointmentStudio=(()=>{
    }
   });
  }
+ function configureChampionshipStars(hostOrigin){
+  const competitions=[['league','리그 우승'],['champs','챔스 우승'],['fa','FA컵 우승']];
+  const slots=['p1','p2'],results=new Map();
+  let requestId=0,frames=null;
+  function requestTitles(){
+   for(const slot of state.mode==='double'?slots:slots.slice(0,1)){
+    const value=state[slot+'Name'].trim();
+    if(results.get(slot)?.value===value)continue;
+    const pending=!!value&&value!==DEFAULT[slot+'Name'];
+    const id=++requestId;
+    results.set(slot,{value,id,pending,counts:{}});
+    if(pending)parent.postMessage({type:'ggfc-appointment-title-request',slot,id,value},hostOrigin);
+   }
+  }
+  window.addEventListener('message',event=>{
+   const {type,slot,id,counts}=event.data||{};
+   const result=results.get(slot);
+   if(event.source!==parent||event.origin!==hostOrigin||type!=='ggfc-appointment-title-result'||
+     !result||result.id!==id)return;
+   result.pending=false;
+   result.counts=Object.fromEntries(competitions.map(([key])=>[key,Number.isSafeInteger(counts?.[key])&&counts[key]>0?counts[key]:0]));
+   scheduleRender();
+  });
+  document.addEventListener('click',event=>{
+   if(event.target.id!=='exportBtn')return;
+   if(!slots.some(slot=>(slot==='p1'||state.mode==='double')&&results.get(slot)?.pending))return;
+   event.stopPropagation();
+   message('우승 기록 확인이 끝난 뒤 저장해 주세요.');
+  },true);
+
+  function star(c,x,y,r){
+   const points=Array.from({length:10},(_,i)=>{
+    const angle=i*Math.PI/5-Math.PI/2,radius=i%2?r*.45:r;
+    return [x+Math.cos(angle)*radius,y+Math.sin(angle)*radius];
+   });
+   poly(c,points,'#e8c27b');
+  }
+  function drawTitles(c,frame,w,h){
+   const counts=results.get(frame.slot)?.counts||{};
+   const rows=competitions.filter(([key])=>counts[key]>0);
+   if(!rows.length)return;
+   const wide=w/h>1.3,scale=wide?h/1080:w/1080;
+   const unit=Math.min(scale,frame.width/320,frame.height/300);
+   const rowHeight=32*unit,padding=8*unit,boxHeight=rows.length*rowHeight+2*padding;
+   const width=Math.min(frame.width*.74,308*unit);
+   const inset=state.template==='draft'?56:state.template==='spotlight'&&!wide&&state.mode==='single'?126:18;
+   const left=frame.x+(frame.width-width)/2,top=frame.y+frame.height-inset*scale-boxHeight;
+   c.save();
+   rr(c,left,top,width,boxHeight,10*unit);
+   c.fillStyle='rgba(13,11,9,.85)';c.fill();
+   c.strokeStyle='rgba(232,194,123,.6)';c.lineWidth=unit;c.stroke();
+   rows.forEach(([key,label],i)=>{
+    const baseline=top+padding+(i+1)*rowHeight-9*unit;
+    tx(c,label,left+12*unit,baseline,94*unit,21*unit,'#faf1df',800,'left',koreanFont,10);
+    const first=left+118*unit,right=left+width-12*unit,step=17*unit;
+    const count=counts[key],center=baseline-6.6*unit;
+    if(count*step<=right-first){
+     for(let j=0;j<count;j++)star(c,first+j*step,center,7.5*unit);
+    }else{
+     star(c,first,center,7.5*unit);
+     tx(c,'× '+count,first+14*unit,baseline,right-first-14*unit,20*unit,'#e8c27b',800,'left',koreanFont,10);
+    }
+   });
+   c.restore();
+  }
+  const originalPortrait=portrait,originalDrawPoster=drawPoster,originalSync=sync;
+  portrait=function(c,slot,x,y,width,height,...rest){
+   originalPortrait(c,slot,x,y,width,height,...rest);
+   if(frames)frames.push({slot,x,y,width,height});
+  };
+  drawPoster=function(target,w,h,context){
+   frames=[];
+   try{
+    originalDrawPoster(target,w,h,context);
+    const c=context||target.getContext('2d');
+    for(const frame of frames)drawTitles(c,frame,w,h);
+   }finally{frames=null;}
+  };
+  sync=function(){originalSync();requestTitles();};
+  requestTitles();
+ }
  let release=null;
  function unmount(){release?.();release=null;}
  async function readImageSource(sources,signal){
@@ -91,20 +172,26 @@ window.GGFCAppointmentStudio=(()=>{
   }
   return null;
  }
- function mount(root,resolveSources,authorized){
+ function mount(root,{resolveSources,resolveTitles,authorized}){
   if(root.querySelector('iframe'))return;
   unmount();
   const frame=document.createElement('iframe');
   frame.title='GGFC 감독·코치 선임 발표 편집기';
   frame.setAttribute('sandbox','allow-scripts allow-downloads allow-modals');
   frame.style.cssText='display:block;width:100%;height:max(530px,74dvh);border:0;border-radius:12px;background:#111';
-  const bridge='<script>('+configureImageLookup.toString()+')('+JSON.stringify(location.origin)+');</'+'script>';
+  const origin=JSON.stringify(location.origin);
+  const bridge='<script>('+configureImageLookup.toString()+')('+origin+');('+configureChampionshipStars.toString()+')('+origin+');</'+'script>';
   frame.srcdoc=documentSource.replace('<head>','<head>'+policy).replace('</body>',bridge+'</body>');
   const running=new Map();
   async function receive(event){
    const {type,slot,id,value,season}=event.data||{};
-   if(!authorized()||event.source!==frame.contentWindow||event.origin!=='null'||type!=='ggfc-appointment-image-request'||
-     !['logo','p1','p2'].includes(slot)||!Number.isSafeInteger(id)||typeof value!=='string'||value.length>80||
+   if(!authorized()||event.source!==frame.contentWindow||event.origin!=='null'||!['logo','p1','p2'].includes(slot)||
+     !Number.isSafeInteger(id)||typeof value!=='string'||value.length>80)return;
+   if(type==='ggfc-appointment-title-request'){
+    if(slot!=='logo')frame.contentWindow.postMessage({type:'ggfc-appointment-title-result',slot,id,counts:resolveTitles(value)},'*');
+    return;
+   }
+   if(type!=='ggfc-appointment-image-request'||
      typeof season!=='string'||season.length>40)return;
    running.get(slot)?.abort();
    const controller=new AbortController();

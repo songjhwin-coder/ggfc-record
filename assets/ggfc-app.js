@@ -7633,10 +7633,23 @@ function appointmentStudioImageSources(slot,value,season){
  const older=archive.find(row=>row.player===name);
  return [...new Set([direct,roster?.photoCutout,roster?.photo,older?.photoCutout,older?.photo].flatMap(playerPhotoCandidates))];
 }
+function appointmentStudioTitleCounts(name){
+ const key=normalizePlayerMatchKey(name);
+ const archived=allTimeRows().find(row=>normalizePlayerMatchKey(row.player)===key);
+ const counts={league:archived?.league||0,champs:archived?.champs||0,fa:archived?.fa||0};
+ for(const {field,people} of allTimeRecentChampionships()){
+  if(field&&people.has(key))counts[field]++;
+ }
+ return counts;
+}
 function renderAppointmentStudio(){
  const root=document.getElementById('appointmentStudioRoot');
  if(!root||!admin||!GGFC.authorized||activeView!=='appointmentstudio')return;
- if(window.GGFCAppointmentStudio){window.GGFCAppointmentStudio.mount(root,appointmentStudioImageSources,()=>admin&&GGFC.authorized);return;}
+ if(window.GGFCAppointmentStudio){
+  window.GGFCAppointmentStudio.mount(root,{resolveSources:appointmentStudioImageSources,
+   resolveTitles:appointmentStudioTitleCounts,authorized:()=>admin&&GGFC.authorized});
+  return;
+ }
  if(appointmentStudioLoader)return;
  const status=document.createElement('p');
  status.setAttribute('role','status');
@@ -7644,7 +7657,7 @@ function renderAppointmentStudio(){
  root.replaceChildren(status);
  const script=document.createElement('script');
  appointmentStudioLoader=script;
- script.src='assets/ggfc-appointment-studio.js?v=78ae8acff1251e23';
+ script.src='assets/ggfc-appointment-studio.js?v=66de904e6d80b056';
  script.onload=()=>{
   appointmentStudioLoader=null;
   if(window.GGFCAppointmentStudio)renderAppointmentStudio();
