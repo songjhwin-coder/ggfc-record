@@ -83,7 +83,7 @@ window.GGFCAppointmentStudio=(()=>{
   displayOptions.className='control';
   displayOptions.style.cssText='display:grid;gap:6px;margin-top:12px';
   const checkboxes={
-   showTopTitleStars:'사진 위 통합우승 별 표시',showBottomTitleBox:'사진 하단 우승 박스 표시'
+   showTopTitleStars:'사진 상단 통합우승 별 표시',showBottomTitleBox:'사진 하단 우승 박스 표시'
   };
   for(const [key,label] of Object.entries(checkboxes)){
    const row=document.createElement('label'),input=document.createElement('input');
@@ -162,17 +162,27 @@ window.GGFCAppointmentStudio=(()=>{
    const counts=results.get(frame.slot)?.counts||{};
    const total=competitions.reduce((sum,[key])=>sum+(counts[key]||0),0);
    if(!total)return;
-   const scale=w/h>1.3?h/1080:w/1080,width=frame.width*.74;
-   const unit=Math.min(scale,width/(total*20)),center=frame.x+frame.width/2,y=frame.y-10*scale;
+   const scale=w/h>1.3?h/1080:w/1080,width=frame.width*.88;
+   const label='통합우승',labelSize=21*scale,gap=12*scale,radius=12*scale;
+   const center=frame.x+frame.width/2,y=frame.y+31*scale,baseline=y+7*scale;
    c.save();
-   if(unit>=scale*.48){
-    for(let index=0;index<total;index++)star(c,center+(index-(total-1)/2)*20*unit,y,8*unit);
+   fitText(c,label,width*.45,labelSize,800,koreanFont,10);
+   const labelWidth=c.measureText(label).width;
+   const available=width-labelWidth-gap;
+   const step=total===1?0:Math.min(30*scale,(available-2*radius)/(total-1));
+   if(total===1||step>=2.1*radius){
+    const left=center-(labelWidth+gap+2*radius+(total-1)*step)/2;
+    tx(c,label,left,baseline,labelWidth,labelSize,'#faf1df',800,'left',koreanFont,10);
+    const first=left+labelWidth+gap+radius;
+    for(let index=0;index<total;index++)star(c,first+index*step,y,radius);
    }else{
     const text='× '+total;
-    fitText(c,text,width-18*scale,18*scale,800,koreanFont);
-    const left=center-(c.measureText(text).width+18*scale)/2;
-    star(c,left+7*scale,y,8*scale);
-    tx(c,text,left+18*scale,y+6*scale,width-18*scale,18*scale,'#e8c27b',800,'left',koreanFont,10);
+    const textWidth=Math.max(12*scale,available-2*radius-gap);
+    fitText(c,text,textWidth,18*scale,800,koreanFont,10);
+    const left=center-(labelWidth+2*gap+2*radius+Math.min(textWidth,c.measureText(text).width))/2;
+    tx(c,label,left,baseline,labelWidth,labelSize,'#faf1df',800,'left',koreanFont,10);
+    star(c,left+labelWidth+gap+radius,y,radius);
+    tx(c,text,left+labelWidth+2*gap+2*radius,baseline,textWidth,18*scale,'#e8c27b',800,'left',koreanFont,10);
    }
    c.restore();
   }
