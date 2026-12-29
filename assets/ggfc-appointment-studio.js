@@ -78,13 +78,27 @@ window.GGFCAppointmentStudio=(()=>{
  }
  function configureChampionshipStars(hostOrigin){
   const competitions=[['league','리그 우승'],['champs','챔스 우승'],['fa','FA컵 우승']];
-  const slots=['p1','p2'],results=new Map();
+  const fields={logo:'team',p1:'p1Name',p2:'p2Name'},results=new Map();
+  const displayOptions=document.createElement('div');
+  displayOptions.className='control';
+  displayOptions.style.cssText='display:grid;gap:6px;margin-top:12px';
+  const checkboxes={
+   showTopTitleStars:'사진 위 통합우승 별 표시',showBottomTitleBox:'사진 하단 우승 박스 표시'
+  };
+  for(const [key,label] of Object.entries(checkboxes)){
+   const row=document.createElement('label'),input=document.createElement('input');
+   row.className='label';input.type='checkbox';input.id=key;
+   row.append(input,' '+label);displayOptions.append(row);
+   input.addEventListener('change',()=>{state[key]=input.checked;scheduleRender();});
+  }
+  $('resolution').closest('.section').append(displayOptions);
   let requestId=0,frames=null;
+  const visibleSlots=()=>state.mode==='double'?['logo','p1','p2']:['logo','p1'];
   function requestTitles(){
-   for(const slot of state.mode==='double'?slots:slots.slice(0,1)){
-    const value=state[slot+'Name'].trim();
+   for(const slot of visibleSlots()){
+    const value=state[fields[slot]].trim();
     if(results.get(slot)?.value===value)continue;
-    const pending=!!value&&value!==DEFAULT[slot+'Name'];
+    const pending=!!value&&(slot==='logo'||value!==DEFAULT[fields[slot]]);
     const id=++requestId;
     results.set(slot,{value,id,pending,counts:{}});
     if(pending)parent.postMessage({type:'ggfc-appointment-title-request',slot,id,value},hostOrigin);
@@ -101,7 +115,7 @@ window.GGFCAppointmentStudio=(()=>{
   });
   document.addEventListener('click',event=>{
    if(event.target.id!=='exportBtn')return;
-   if(!slots.some(slot=>(slot==='p1'||state.mode==='double')&&results.get(slot)?.pending))return;
+   if(!visibleSlots().some(slot=>(slot==='logo'||state.showTopTitleStars!==false||state.showBottomTitleBox!==false)&&results.get(slot)?.pending))return;
    event.stopPropagation();
    message('우승 기록 확인이 끝난 뒤 저장해 주세요.');
   },true);
@@ -112,6 +126,55 @@ window.GGFCAppointmentStudio=(()=>{
     return [x+Math.cos(angle)*radius,y+Math.sin(angle)*radius];
    });
    poly(c,points,'#e8c27b');
+  }
+  function drawStarCount(c,count,left,baseline,width,unit){
+   const step=13*unit,y=baseline-5*unit;
+   if(count*step<=width){
+    for(let index=0;index<count;index++)star(c,left+(index+.5)*step,y,5.5*unit);
+   }else{
+    star(c,left+step/2,y,5.5*unit);
+    tx(c,'× '+count,left+step,baseline,width-step,15*unit,'#e8c27b',800,'left',koreanFont,8);
+   }
+  }
+  window.ggfcTeamChampionshipHeader=function(c,x,top,maxWidth,unit){
+   const counts=results.get('logo')?.counts||{};
+   const rows=competitions.filter(([key])=>counts[key]>0);
+   let width=maxWidth;
+   if(rows.length){
+    const boxWidth=Math.min(174*unit,maxWidth*.63),gap=13*unit;
+    width=Math.max(maxWidth-boxWidth-gap,maxWidth*.25);
+    fitText(c,state.team,width,48*unit,900,koreanFont);
+    const left=x+Math.min(width,c.measureText(state.team).width)+gap;
+    const boxTop=top+(10+(3-rows.length)*13)*unit;
+    c.save();
+    rr(c,left,boxTop,boxWidth,(8+22*rows.length)*unit,6*unit);
+    c.fillStyle='rgba(13,11,9,.75)';c.fill();
+    rows.forEach(([key,label],i)=>{
+     const baseline=boxTop+(19+22*i)*unit;
+     tx(c,label,left+8*unit,baseline,66*unit,16*unit,'#faf1df',800,'left',koreanFont,8);
+     drawStarCount(c,counts[key],left+78*unit,baseline,boxWidth-83*unit,unit);
+    });
+    c.restore();
+   }
+   tx(c,state.team,x,top+64*unit,width,48*unit,'#f4eee5',900,'left',koreanFont);
+  };
+  function drawTotalStars(c,frame,w,h){
+   const counts=results.get(frame.slot)?.counts||{};
+   const total=competitions.reduce((sum,[key])=>sum+(counts[key]||0),0);
+   if(!total)return;
+   const scale=w/h>1.3?h/1080:w/1080,width=frame.width*.74;
+   const unit=Math.min(scale,width/(total*20)),center=frame.x+frame.width/2,y=frame.y-10*scale;
+   c.save();
+   if(unit>=scale*.48){
+    for(let index=0;index<total;index++)star(c,center+(index-(total-1)/2)*20*unit,y,8*unit);
+   }else{
+    const text='× '+total;
+    fitText(c,text,width-18*scale,18*scale,800,koreanFont);
+    const left=center-(c.measureText(text).width+18*scale)/2;
+    star(c,left+7*scale,y,8*scale);
+    tx(c,text,left+18*scale,y+6*scale,width-18*scale,18*scale,'#e8c27b',800,'left',koreanFont,10);
+   }
+   c.restore();
   }
   function drawTitles(c,frame,w,h){
    const counts=results.get(frame.slot)?.counts||{};
@@ -151,11 +214,18 @@ window.GGFCAppointmentStudio=(()=>{
    try{
     originalDrawPoster(target,w,h,context);
     const c=context||target.getContext('2d');
-    for(const frame of frames)drawTitles(c,frame,w,h);
+    for(const frame of frames){
+     if(state.showTopTitleStars!==false)drawTotalStars(c,frame,w,h);
+     if(state.showBottomTitleBox!==false)drawTitles(c,frame,w,h);
+    }
    }finally{frames=null;}
   };
-  sync=function(){originalSync();requestTitles();};
-  requestTitles();
+  sync=function(){
+   originalSync();
+   for(const key of Object.keys(checkboxes))$(key).checked=state[key]!==false;
+   requestTitles();
+  };
+  sync();
  }
  let release=null;
  function unmount(){release?.();release=null;}
@@ -181,14 +251,20 @@ window.GGFCAppointmentStudio=(()=>{
   frame.style.cssText='display:block;width:100%;height:max(530px,74dvh);border:0;border-radius:12px;background:#111';
   const origin=JSON.stringify(location.origin);
   const bridge='<script>('+configureImageLookup.toString()+')('+origin+');('+configureChampionshipStars.toString()+')('+origin+');</'+'script>';
-  frame.srcdoc=documentSource.replace('<head>','<head>'+policy).replace('</body>',bridge+'</body>');
+  const teamNameDraw="tx(c,state.team,textX,top+64*unit,leftMax,48*unit,'#f4eee5',900,'left',koreanFont);";
+  const projectApply='state=next;pics=nextPics;sync();';
+  const displayRestore="for(const key of ['showTopTitleStars','showBottomTitleBox'])if(typeof project.data[key]==='boolean')next[key]=project.data[key];";
+  frame.srcdoc=documentSource.replace('<head>','<head>'+policy)
+   .replace(teamNameDraw,'if(typeof ggfcTeamChampionshipHeader==="function")ggfcTeamChampionshipHeader(c,textX,top,leftMax,unit);else '+teamNameDraw)
+   .replace(projectApply,displayRestore+projectApply)
+   .replace('</body>',bridge+'</body>');
   const running=new Map();
   async function receive(event){
    const {type,slot,id,value,season}=event.data||{};
    if(!authorized()||event.source!==frame.contentWindow||event.origin!=='null'||!['logo','p1','p2'].includes(slot)||
      !Number.isSafeInteger(id)||typeof value!=='string'||value.length>80)return;
    if(type==='ggfc-appointment-title-request'){
-    if(slot!=='logo')frame.contentWindow.postMessage({type:'ggfc-appointment-title-result',slot,id,counts:resolveTitles(value)},'*');
+    frame.contentWindow.postMessage({type:'ggfc-appointment-title-result',slot,id,counts:resolveTitles(slot,value)},'*');
     return;
    }
    if(type!=='ggfc-appointment-image-request'||

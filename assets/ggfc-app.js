@@ -7633,7 +7633,16 @@ function appointmentStudioImageSources(slot,value,season){
  const older=archive.find(row=>row.player===name);
  return [...new Set([direct,roster?.photoCutout,roster?.photo,older?.photoCutout,older?.photo].flatMap(playerPhotoCandidates))];
 }
-function appointmentStudioTitleCounts(name){
+function appointmentStudioTitleCounts(slot,name){
+ if(slot==='logo'){
+  const team=teamRecordTeamKey(allTimeAwardTeamName(name));
+  const counts={league:0,champs:0,fa:0};
+  for(const row of allTimeTeamTitleRecords().rows){
+   const field=allTimeTitleCompetition(row.title)?.field;
+   if(field&&teamRecordTeamKey(allTimeAwardTeamName(row.team))===team)counts[field]++;
+  }
+  return counts;
+ }
  const key=normalizePlayerMatchKey(name);
  const archived=allTimeRows().find(row=>normalizePlayerMatchKey(row.player)===key);
  const counts={league:archived?.league||0,champs:archived?.champs||0,fa:archived?.fa||0};
@@ -7657,7 +7666,7 @@ function renderAppointmentStudio(){
  root.replaceChildren(status);
  const script=document.createElement('script');
  appointmentStudioLoader=script;
- script.src='assets/ggfc-appointment-studio.js?v=66de904e6d80b056';
+ script.src='assets/ggfc-appointment-studio.js?v=cf67d0fcf5da7975';
  script.onload=()=>{
   appointmentStudioLoader=null;
   if(window.GGFCAppointmentStudio)renderAppointmentStudio();
