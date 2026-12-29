@@ -7666,7 +7666,7 @@ function renderAppointmentStudio(){
  root.replaceChildren(status);
  const script=document.createElement('script');
  appointmentStudioLoader=script;
- script.src='assets/ggfc-appointment-studio.js?v=74b074ea9536352f';
+ script.src='assets/ggfc-appointment-studio.js?v=dcea87d96f130ad5';
  script.onload=()=>{
   appointmentStudioLoader=null;
   if(window.GGFCAppointmentStudio)renderAppointmentStudio();
