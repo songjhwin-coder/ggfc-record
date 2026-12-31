@@ -333,7 +333,7 @@ function atDraftExportHtml(){
  return '<details class="at-draft-export" data-export-ignore><summary>드래프트 선수 Excel 내보내기</summary>'+
   '<form id="atDraftExport"><label>대상 시즌 <input name="year" type="number" value="'+esc(latest)+'" min="1900" max="2199" step="1" required></label>'+
   '<button class="btn sm" type="submit">출전 선수 Excel 다운로드</button></form>'+
-  '<p>대상 시즌의 ‘출전’ 선수만 내보냅니다. 주요내용에는 회장 이력, 갈롱도르 수상 연도와 역대 항목별 공동 5위까지 표시합니다.</p>'+
+  '<p>대상 시즌의 ‘출전’ 선수만 내보냅니다. 주요내용에는 회장 이력, 갈롱도르·베스트 감독상 수상 연도와 역대 항목별 공동 5위까지 표시합니다.</p>'+
   '<p>'+(hasBirths?'생년은 이 브라우저에서 가져온 선수명단을 사용합니다. 생년이 없거나 서로 다른 경우 빈칸으로 표시합니다.':
    '저장된 생년이 없습니다. 이 브라우저의 데이터 관리에서 생년이 있는 통합 엑셀을 한 번 불러오면 자동 반영됩니다.')+'</p></details>';
 }
@@ -430,6 +430,10 @@ function atDraftHighlights(history,records){
  }
  for(const award of allTimeAwardRows('gallondor').slice().sort((a,b)=>a.year-b.year)){
   if(award.year&&!bestManagerAwardNote(award.name))add(award.name,'🏅 '+award.year+'년 갈롱도르');
+ }
+ for(const {year,directors,awarded} of bestManagerAwardsByYear(allTimeAwardRows('bestManagers')).reverse()){
+  if(!year||!awarded)continue;
+  for(const {director} of directors)add(director,'🏆 '+year+'년 베스트 감독상');
  }
  // Compute ranks before filtering the export roster. Equal values share 1, 2, 2, 4, ...
  function topFive(rows,metric,label,suffix=()=>''){
