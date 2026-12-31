@@ -703,10 +703,12 @@ const GGFC = (() => {
     if(Number(state.latest?.meta?.revision)>expected)receive(state.latest);
     return {message:'정규리그와 챔스 통합 저장 완료'};
   }
-  return {saveAbilityModelSection,commitMixedImport,prepareMixedLeague,tournamentStorageContext,publicCounterContext,matchCounterDefaults,get recordRevision(){return state.revision;},get recordStatus(){
+  return {saveAbilityModelSection,commitMixedImport,prepareMixedLeague,tournamentStorageContext,publicCounterContext,matchCounterDefaults,
+    get authorizedUid(){return state.authorized?state.user?.uid:'';},
+    get recordRevision(){return state.revision;},get recordStatus(){
     const offline=navigator.onLine===false;
     if(state.ready)return offline||state.error||!state.connected||!state.serverSeen?'cached':'ready';
     return offline?'offline':state.error?'unavailable':'loading';
   },get editing(){return editLease||hasSettingsDraft()||hasAbilityModelDraft()||!!window.GGFCThumbnail?.dirty||!!window.GGFCOperator?.pending;},get authorized(){return state.authorized;},get pending(){return state.dirty||state.saving||state.busy>0;},canEdit,adminPasswordStatus,changeAdminPassword,get passwordChanging(){return passwordBusy;},normalizeDB,split,merge,transformKeys,refreshUI,start,markChanged,flush,receive,reload,resumeAfterAppearanceDraft,signIn,loginOrLogout,closeLogin,togglePassword};
 })();
-window.GGFC_VERSION='3.25.148';
+window.GGFC_VERSION='3.25.149';

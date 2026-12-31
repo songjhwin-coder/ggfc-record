@@ -325,43 +325,132 @@ function atDraftPlayers(year){
   .sort((a,b)=>compareNamesKo(a.player,b.player));
 }
 function atDraftExportHtml(){
+ const hasBirths=atDraftBirths.read().size>0;
  const years=draftRosterRows().filter(row=>atHeader(row.season)==='출전')
   .flatMap(row=>[String(row.year||''),String(row.startDate||'').slice(0,4)]);
  const latest=[recordToday().slice(0,4),latestMatchDate().slice(0,4),...years]
   .filter(value=>/^(?:19|20|21)\d{2}$/.test(value)).sort().at(-1);
  return '<details class="at-draft-export" data-export-ignore><summary>드래프트 선수 Excel 내보내기</summary>'+
   '<form id="atDraftExport"><label>대상 시즌 <input name="year" type="number" value="'+esc(latest)+'" min="1900" max="2199" step="1" required></label>'+
-  '<label>생년 보완용 엑셀 (선택) <input name="source" type="file" accept=".xlsx"></label>'+
   '<button class="btn sm" type="submit">출전 선수 Excel 다운로드</button></form>'+
-  '<p>선수명단에서 ‘출전’으로 표시된 선수를 내보냅니다. 생년은 파일을 선택한 경우에 이름으로 연결합니다.</p></details>';
+  '<p>대상 시즌의 ‘출전’ 선수만 내보냅니다. 주요내용에는 회장 이력, 갈롱도르 수상 연도와 역대 항목별 공동 5위까지 표시합니다.</p>'+
+  '<p>'+(hasBirths?'생년은 이 브라우저에서 가져온 선수명단을 사용합니다. 생년이 없거나 서로 다른 경우 빈칸으로 표시합니다.':
+   '저장된 생년이 없습니다. 이 브라우저의 데이터 관리에서 생년이 있는 통합 엑셀을 한 번 불러오면 자동 반영됩니다.')+'</p></details>';
 }
-async function atDraftSourceRows(file){
- const zip=await unzip(await file.arrayBuffer()),workbook=zip['xl/workbook.xml'],rels=zip['xl/_rels/workbook.xml.rels'];
- if(!workbook||!rels)throw Error('드래프트 양식 또는 선수명단이 들어 있는 Excel 파일을 선택하세요.');
- const sheets=[...xml(workbook).getElementsByTagNameNS('*','sheet')];
- const sheet=sheets.find(row=>atHeader(row.getAttribute('name'))==='DataBase')
-  ||sheets.find(row=>atHeader(row.getAttribute('name'))==='선수명단');
- if(!sheet)throw Error('엑셀에서 Data Base 또는 선수명단 시트를 찾을 수 없습니다.');
- const id=sheet.getAttribute('r:id')||sheet.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
- const rel=[...xml(rels).getElementsByTagNameNS('*','Relationship')].find(row=>row.getAttribute('Id')===id);
- const target=(rel?.getAttribute('Target')||'').replace(/^\//,'');
- const source=zip[target.startsWith('xl/')?target:'xl/'+target];
- if(!source)throw Error('선택한 선수 시트를 읽을 수 없습니다.');
- const shared=zip['xl/sharedStrings.xml']?[...xml(zip['xl/sharedStrings.xml']).getElementsByTagNameNS('*','si')].map(row=>row.textContent):[];
- const styles=dateStyleSet(zip['xl/styles.xml']?xml(zip['xl/styles.xml']):null);
- const rows=new Map(),duplicates=new Set();
- for(const row of rowsToObjects(sheetRows(xml(source),shared,styles))){
-  const key=normalizePlayerMatchKey(pick(row,'선수명','선수','이름','성명'));
-  if(!key||duplicates.has(key))continue;
-  if(rows.has(key)){rows.delete(key);duplicates.add(key);continue;}
-  const birthYear=/^((?:19|20)\d{2})(?:\D|$)/.exec(String(pick(row,'생년','생년월일')||'').trim())?.[1]||'';
-  rows.set(key,{birthYear,note:pick(row,'주요내용')});
+// Birth years are local to the importing administrator. The shared roster is public.
+// Persist years in sorted roster order, without names or full dates. Reject stale rosters.
+const atDraftBirths=(()=>{
+ let memory;
+ function scope(database){
+  if(!admin||window.GGFC_MEMBER_PREVIEW||!database.settings?.rosterUpdatedAt)return null;
+  const uid=GGFC.authorizedUid;
+  if(!uid)return null;
+  const keys=[...new Set(database.roster.filter(r=>r.source!=='MATCH_ONLY'&&r.player).map(r=>normalizePlayerMatchKey(r.player)).filter(Boolean))].sort();
+  const checksum=crc32(new TextEncoder().encode(JSON.stringify(keys)));
+  return {id:'ggfc:draft-years:'+String(window.GGFC_CONFIG?.databaseURL||location.origin)+':'+uid,
+   version:database.settings.rosterUpdatedAt+'|'+checksum,keys};
  }
- return rows;
+ function birthYear(value){
+  const year=/^((?:19|20)\d{2})(?:년|[-./]\d{1,2}[-./]\d{1,2}|\d{4})?$/.exec(atHeader(value))?.[1];
+  return year&&year<=recordToday().slice(0,4)?year:'';
+ }
+ function capture(sheets,database){
+  if(!sheets.some(s=>['roster','rosterDraft','unified','matches'].includes(s.kind)))return;
+  const context=scope(database);
+  if(!context)return;
+  const {id,version,keys}=context,values=new Map();
+  for(const {kind,objs} of sheets){
+   if(kind!=='roster'&&kind!=='rosterDraft')continue;
+   for(const row of objs){
+    const key=normalizePlayerMatchKey(pick(row,'선수','선수명','이름','성명'));
+    const year=birthYear(pick(row,'생년','생년월일','출생연도','출생년도'));
+    if(!key||!year)continue;
+    // Conflicting years under the same player key cannot safely be assigned.
+    values.set(key,values.has(key)&&values.get(key)!==year?'':year);
+   }
+  }
+  const years=keys.map(key=>values.get(key)||'');
+  memory={id,version,years};
+  try{localStorage.setItem(id,JSON.stringify({version,years}));}
+  catch{ /* Storage blocked or full. Use this session's data only. */ }
+ }
+ function read(){
+  const result=new Map(),context=scope(DB);
+  if(!context)return result;
+  const {id,version,keys}=context;
+  let data=memory;
+  if(data?.id!==id||data.version!==version){
+   try{data=JSON.parse(localStorage.getItem(id));}catch{return result;}
+  }
+  if(data?.version!==version||!Array.isArray(data.years)||data.years.length!==keys.length)return result;
+  keys.forEach((key,i)=>{
+   const year=birthYear(data.years[i]);
+   if(year)result.set(key,year);
+  });
+  return result;
+ }
+ return {capture,read};
+})();
+
+function atDraftAttendanceRate(records){
+ const archive=DB.settings?.allTimeRecords?.sourceRows||[];
+ const total=archive.find(row=>/^(전체|총)경기수$/.test(atHeader(pick(row,'선수','선수명','이름'))));
+ const archivedGames=Number(pick(total||{},'통합경기수'));
+ const modern=records.matches.filter(m=>normDate(m.date)>='2026-01-01');
+ // Use the same denominator as the archive, plus the player's verified team opportunities.
+ const opportunities=new Map(queryPlayerStats(modern).map(p=>[normalizePlayerMatchKey(p.player),p.teamGames]));
+ return row=>{
+  const key=normalizePlayerMatchKey(row.player);
+  if(row.baseGames>0&&!(archivedGames>0)){
+   if(modern.length)return '';
+   const source=archive.find(item=>normalizePlayerMatchKey(pick(item,'선수','선수명','이름'))===key);
+   const raw=String(pick(source||{},'통합출석율','통합출석률')).trim();
+   const value=Number(raw.replace(/%$/,'')),percent=value<=1&&!raw.endsWith('%')?value*100:value;
+   return raw&&percent>=0&&percent<=100?' ('+Math.round(percent)+'%)':'';
+  }
+  const games=opportunities.get(key);
+  if(modern.length&&!games)return '';
+  const possible=(archivedGames||0)+(games||0);
+  return possible>=row.games&&possible>0?' ('+Math.round(row.games*100/possible)+'%)':'';
+ };
 }
-function atDraftSheet(players,year,sourceRows){
+function atDraftHighlights(history,records){
+ const notes=new Map(),players=[...history.values()];
+ const add=(name,line)=>{
+  const key=normalizePlayerMatchKey(name);
+  if(!key)return;
+  if(!notes.has(key))notes.set(key,new Set());
+  notes.get(key).add(line);
+ };
+ for(const {term,members} of leadershipRows()){
+  const number=atHeader(term).match(/^(?:제)?(\d+)(?:기|대)?$/)?.[1];
+  if(number)for(const member of members){
+   if(atHeader(member.role)==='회장')add(member.player,'✨ GGFC '+number+'대 회장');
+  }
+ }
+ for(const award of allTimeAwardRows('gallondor').slice().sort((a,b)=>a.year-b.year)){
+  if(award.year&&!bestManagerAwardNote(award.name))add(award.name,'🏅 '+award.year+'년 갈롱도르');
+ }
+ // Compute ranks before filtering the export roster. Equal values share 1, 2, 2, 4, ...
+ function topFive(rows,metric,label,suffix=()=>''){
+  const sorted=rows.filter(row=>row[metric]>0).sort((a,b)=>b[metric]-a[metric]);
+  const ranks=sharedRanks(sorted,row=>row[metric]);
+  for(let i=0;i<sorted.length&&ranks[i]<=5;i++){
+   const row=sorted[i];
+   add(row.player||row.name,label+' '+ranks[i]+'위'+suffix(row));
+  }
+ }
+ const managers=allTimeWinningManagers(allTimeTeamTitleRecords().rows).filter(row=>row.name);
+ topFive(players,'goals','⚽ 최다 득점');
+ topFive(managers,'total','🏆 최다 우승 감독');
+ topFive(players,'games','⚽ 최다 참석',atDraftAttendanceRate(records));
+ topFive(players,'titles','🏆 최다 우승 선수');
+ return new Map([...notes].map(([key,lines])=>[key,[...lines].join('\n')]));
+}
+function atDraftSheet(players,year){
  const records=verifiedRecords(),firstYears=atFirstAppearanceYears(records);
  const history=new Map(atCombinedRows().map(row=>[normalizePlayerMatchKey(row.player),row]));
+ const birthYears=atDraftBirths.read(),highlights=atDraftHighlights(history,records);
  const lastYear=String(Number(year)-1);
  const previous=new Map(queryPlayerStats(records.matches.filter(match=>normDate(match.date).startsWith(lastYear+'-')))
   .map(row=>[normalizePlayerMatchKey(row.player),row]));
@@ -369,7 +458,7 @@ function atDraftSheet(players,year,sourceRows){
  const half=abilityHalfForDate(ratingYear,cutoff);
  const rows=players.map(player=>{
   const name=String(player.player).trim(),key=normalizePlayerMatchKey(name);
-  const historic=history.get(key),last=previous.get(key),extra=sourceRows.get(key);
+  const historic=history.get(key),last=previous.get(key);
   const joined=atSavedJoin(historic?.joined)||firstYears.get(key);
   const joinedYear=String(joined||'').match(/^(?:19|20|21)\d{2}/)?.[0]||'';
   const historyText=[joinedYear&&'입단 '+joinedYear,historic?.games!=null&&'경기수 '+historic.games,
@@ -379,14 +468,14 @@ function atDraftSheet(players,year,sourceRows){
   const lastText=last&&(last.teamGames||last.att||last.g)?
    ['경기수 '+last.att,'득점 '+last.g,last.teamGames&&'출석률 '+last.attendanceRate+'%'].filter(Boolean).join(', '):'';
   const rating=playerAbilityRecordAtDate(name,ratingYear,half,cutoff,true);
-  return [name,player.no||'',player.engName||'',extra?.birthYear||'',player.pos||rating.position||'',rating.currentOvr,
+  return [name,player.no||'',player.engName||'',birthYears.get(key)||'',player.pos||rating.position||'',rating.currentOvr,
    ...['pac','sho','pas','dri','def','phy'].map(skill=>rating.display[skill]),
-   extra?.note||player.memo||'',historyText,titleText,lastText];
+   highlights.get(key)||player.memo||'',historyText,titleText,lastText];
  });
  return {name:'Data Base',head:AT_DRAFT_HEAD,rows};
 }
-async function atDownloadDraft(form){
- if(!admin)return;
+function atDownloadDraft(form){
+ if(!admin||!GGFC.authorized||window.GGFC_MEMBER_PREVIEW)return;
  const button=form.querySelector('button[type="submit"]');
  if(button.disabled)return;
  const year=form.elements.year.value;
@@ -395,12 +484,11 @@ async function atDownloadDraft(form){
  if(!players.length){toast('선수명단에서 출전으로 표시된 선수가 없습니다.');return;}
  button.disabled=true;
  try{
-  const file=form.elements.source.files[0];
-  const supplemental=file?await atDraftSourceRows(file):new Map();
-  if(!admin||!form.isConnected)return;
-  const sheet=withRenderCalculationCache(()=>atDraftSheet(players,year,supplemental));
-  downloadBlob('GGFC_'+year+'_드래프트_선수명단.xlsx',buildXlsx([sheet]));
-  toast('출전 선수 '+sheet.rows.length+'명의 Excel을 내려받았습니다.');
+  const sheet=withRenderCalculationCache(()=>atDraftSheet(players,year));
+  const layout={widths:[15,10,26,10,11,9,8,8,8,8,8,8,34,42,32,40],wrapColumn:12};
+  downloadBlob('GGFC_'+year+'_드래프트_선수명단.xlsx',buildXlsx([sheet],layout));
+  const missing=sheet.rows.filter(row=>!row[3]).length;
+  toast('출전 선수 '+sheet.rows.length+'명 Excel 다운로드'+(missing?' · 생년 미확인 '+missing+'명':''));
  }catch(error){toast(error.message||'드래프트 Excel을 만들지 못했습니다.');}
  finally{button.disabled=false;}
 }
