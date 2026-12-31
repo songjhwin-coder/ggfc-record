@@ -83,6 +83,19 @@
   #v-alltime .at-hero strong small {color:var(--at-muted)}
   #v-alltime .at-hero p {margin:3px 0;color:var(--at-muted)}
   #v-alltime .at-scope {padding:3px 0 12px}
+  #v-alltime .at-draft-export {
+    margin:0 0 14px;
+    padding:10px 12px;
+    border:1px solid var(--at-line);
+    border-radius:8px;
+    background:var(--at-paper);
+  }
+  #v-alltime .at-draft-export summary {cursor:pointer;font-weight:800}
+  #v-alltime .at-draft-export form {display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-top:10px}
+  #v-alltime .at-draft-export label {display:grid;gap:4px;min-width:0;max-width:100%;font-size:.85rem}
+  #v-alltime .at-draft-export input[type=number] {width:7rem}
+  #v-alltime .at-draft-export input[type=file] {max-width:100%}
+  #v-alltime .at-draft-export p {margin:8px 0 0;color:var(--at-muted);font-size:.85rem}
   #v-alltime .at-search {margin:0 0 15px;gap:8px;color:var(--at-muted)}
   #mainContent #v-alltime .at-search input {
     min-height:40px;

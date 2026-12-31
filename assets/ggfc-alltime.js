@@ -2,6 +2,7 @@
 const AT_METRICS=[{key:'goals',label:'통합 득점',unit:'골'},{key:'games',label:'통합 경기수',unit:'경기'},{key:'titles',label:'통합 우승',unit:'회'},{key:'league',label:'리그 우승',unit:'회'},{key:'fa',label:'FA컵 우승',unit:'회'},{key:'champs',label:'챔스 우승',unit:'회'}];
 const AT_DEFAULT_SCOPE='historicTeamTitles';
 const atState={metric:'goals',search:'',scope:AT_DEFAULT_SCOPE};
+const AT_DRAFT_HEAD='선수명,등번호,영문이름,생년,포지션,OVR,PAC,SHO,PAS,DRI,DEF,PHY,주요내용,연혁,우승경력,작년기록';
 function atHeader(v){return String(v||'').normalize('NFKC').replace(/\s/g,'');}
 const AT_AWARD_SHEETS={
  winningManagers:{name:'18~25 우승감독',label:'우승감독',subtitle:'대회별 우승 횟수',columns:{
@@ -81,6 +82,10 @@ function atCount(value,label,blank=null){
  if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(raw))throw Error('역대기록 '+label+': 0 이상의 정수를 입력하세요 ('+raw+'). 엑셀 수식 오류도 확인하세요.');
  const n=Number(raw.replace(/,/g,''));if(!Number.isSafeInteger(n))throw Error('역대기록 '+label+': 수치가 너무 큽니다.');return n;
 }
+function atSavedJoin(value){
+ const joined=String(value??'').trim();
+ return /^(?:[-—–]|0|미입력|미기재|미등록)$/.test(joined)?'':joined;
+}
 function applyAllTimeRows(objs){
  if(objs.length)validateAllTimeHeaders(Object.keys(objs[0]));
  const rows=[],seen=new Set(),years=new Set(),warnings=[];
@@ -92,7 +97,8 @@ function applyAllTimeRows(objs){
   for(const [header,value] of Object.entries(o)){const m=atHeader(header).match(/^((?:19|20)\d{2})(경기수|득점)$/);if(m){years.add(m[1]);annual.push({year:m[1],key:m[2]==='경기수'?'games':'goals',value:atCount(value,player+' '+header)});}}
   const total=(header,key)=>{const v=atCount(pick(o,header),player+' '+header),valid=annual.filter(r=>r.key===key&&r.value!==null),sum=valid.reduce((s,r)=>s+r.value,0);if(v!==null){if(valid.length&&sum!==v)warnings.push(player+' · '+header+': 입력 '+v+' / 연도별 합계 '+sum+' (입력값 적용)');return v;}return valid.length?sum:null;};
   const league=atCount(pick(o,'리그우승'),player+' 리그 우승',0),fa=atCount(pick(o,'FA컵우승'),player+' FA컵 우승',0),champs=atCount(pick(o,'챔스우승'),player+' 챔스 우승',0);
-  rows.push({player,joined:String(pick(o,'입단','입단연도')||''),games:total('통합경기수','games'),goals:total('통합득점','goals'),league,fa,champs,titles:league+fa+champs,career:String(pick(o,'통합우승경력')||''),photo:readPlayerPhotoCell(o),photoCutout:readPlayerPhotoCell(o,true)});
+  const joined=['입단','입단일','입단일자','입단연도','입단년도'].map(header=>atSavedJoin(pick(o,header))).find(Boolean)||'';
+  rows.push({player,joined,games:total('통합경기수','games'),goals:total('통합득점','goals'),league,fa,champs,titles:league+fa+champs,career:String(pick(o,'통합우승경력')||''),photo:readPlayerPhotoCell(o),photoCutout:readPlayerPhotoCell(o,true)});
  }
  DB.settings=DB.settings||{};
  DB.settings.allTimeRecords={rows,warnings,sourceRows:objs,headers:objs.length?Object.keys(objs[0]):[],years:[...years].sort(),updatedAt:new Date().toISOString()};
@@ -105,7 +111,18 @@ function exportAllTimeSheet(){
 }
 function atRanked(){
  const key=atState.metric;let previous=null,rank=0;
- return atDisplayRows().slice().sort((a,b)=>(b[key]??-1)-(a[key]??-1)||compareNamesKo(a.player,b.player)).map((r,i)=>{const value=r[key];if(value!==null&&value!==undefined){if(value!==previous)rank=i+1;previous=value;}return {...r,rank:value==null?null:rank};});
+ const rows=atDisplayRows(),firstYears=rows.some(row=>!atSavedJoin(row.joined))?atFirstAppearanceYears():new Map();
+ return rows.slice().sort((a,b)=>(b[key]??-1)-(a[key]??-1)||compareNamesKo(a.player,b.player)).map((r,i)=>{const value=r[key];if(value!==null&&value!==undefined){if(value!==previous)rank=i+1;previous=value;}return {...r,joined:atSavedJoin(r.joined)||firstYears.get(normalizePlayerMatchKey(r.player)),rank:value==null?null:rank};});
+}
+function atFirstAppearanceYears(records=verifiedRecords()){
+ const yearsByMatch=new Map(records.matches.map(match=>[match.id,normDate(match.date).slice(0,4)]));
+ const firstYears=new Map();
+ for(const row of records.attendance){
+  const key=normalizePlayerMatchKey(row.player),year=yearsByMatch.get(row.id);
+  if(!key||!year||isOwnGoalPlayer(row.player))continue;
+  if(!firstYears.has(key)||year<firstYears.get(key))firstYears.set(key,year);
+ }
+ return firstYears;
 }
 function atPhoto(p,fallbackPhoto=''){
  const candidates=(DB.roster||[]).filter(r=>normalizePlayerMatchKey(r.player)===normalizePlayerMatchKey(p.player)).sort((a,b)=>String(b.year||'').localeCompare(String(a.year||'')));
@@ -298,6 +315,95 @@ function atResultsHtml(){
  const ranked=atRanked(),metric=AT_METRICS.find(m=>m.key===atState.metric),query=normalizePlayerMatchKey(atState.search),filtered=ranked.filter(p=>normalizePlayerMatchKey(p.player).includes(query)),top=ranked.filter(p=>p.rank!==null).slice(0,3);
  return '<div class="at-rank-layout"><div class="at-podium">'+top.map((p,i)=>'<article class="at-podium-card place-'+Math.min(2,p.rank-1)+'"><span class="at-rank">'+atMedal(p.rank)+p.rank+'위</span>'+atPhoto(p)+'<h3>'+esc(p.player)+'</h3><strong>'+atValue(p[metric.key])+' <small>'+metric.unit+'</small></strong><p>'+metric.label+'</p></article>').join('')+'</div><div class="at-ranking-panel"><div class="at-table-caption"><h3>'+metric.label+' · 전체 랭킹</h3><span>검색 '+filtered.length+' / 전체 '+ranked.length+'명</span></div><div class="at-table-wrap" tabindex="0" role="region" aria-label="역대기록 랭킹 표 · 좌우 스크롤 가능"><table class="at-table"><thead><tr><th scope="col">순위</th><th scope="col">선수</th><th scope="col">입단</th>'+AT_METRICS.map(m=>'<th scope="col" '+(m.key===metric.key?'class="at-active"':'')+'>'+m.label+'</th>').join('')+'</tr></thead><tbody>'+filtered.map(p=>'<tr><td>'+atMedal(p.rank)+'<b>'+ (p.rank===null?'—':p.rank)+'</b></td><th scope="row"><span class="at-player">'+atPhoto(p)+'<span>'+esc(p.player)+'</span></span></th><td>'+esc(p.joined||'—')+'</td>'+AT_METRICS.map(m=>'<td '+(m.key===metric.key?'class="at-active"':'')+'>'+atMetricCell(p,m.key)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+(filtered.length?'':'<p class="empty">검색 결과가 없습니다.</p>')+'</div></div></div>';
 }
+function atDraftPlayers(year){
+ const players=new Map();
+ for(const player of draftRosterRows(year)){
+  const key=normalizePlayerMatchKey(player.player),current=players.get(key);
+  if(!current||(!current.year&&player.year))players.set(key,player);
+ }
+ return [...players.values()].filter(player=>atHeader(player.season)==='출전')
+  .sort((a,b)=>compareNamesKo(a.player,b.player));
+}
+function atDraftExportHtml(){
+ const years=draftRosterRows().filter(row=>atHeader(row.season)==='출전')
+  .flatMap(row=>[String(row.year||''),String(row.startDate||'').slice(0,4)]);
+ const latest=[recordToday().slice(0,4),latestMatchDate().slice(0,4),...years]
+  .filter(value=>/^(?:19|20|21)\d{2}$/.test(value)).sort().at(-1);
+ return '<details class="at-draft-export" data-export-ignore><summary>드래프트 선수 Excel 내보내기</summary>'+
+  '<form id="atDraftExport"><label>대상 시즌 <input name="year" type="number" value="'+esc(latest)+'" min="1900" max="2199" step="1" required></label>'+
+  '<label>생년 보완용 엑셀 (선택) <input name="source" type="file" accept=".xlsx"></label>'+
+  '<button class="btn sm" type="submit">출전 선수 Excel 다운로드</button></form>'+
+  '<p>선수명단에서 ‘출전’으로 표시된 선수를 내보냅니다. 생년은 파일을 선택한 경우에 이름으로 연결합니다.</p></details>';
+}
+async function atDraftSourceRows(file){
+ const zip=await unzip(await file.arrayBuffer()),workbook=zip['xl/workbook.xml'],rels=zip['xl/_rels/workbook.xml.rels'];
+ if(!workbook||!rels)throw Error('드래프트 양식 또는 선수명단이 들어 있는 Excel 파일을 선택하세요.');
+ const sheets=[...xml(workbook).getElementsByTagNameNS('*','sheet')];
+ const sheet=sheets.find(row=>atHeader(row.getAttribute('name'))==='DataBase')
+  ||sheets.find(row=>atHeader(row.getAttribute('name'))==='선수명단');
+ if(!sheet)throw Error('엑셀에서 Data Base 또는 선수명단 시트를 찾을 수 없습니다.');
+ const id=sheet.getAttribute('r:id')||sheet.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+ const rel=[...xml(rels).getElementsByTagNameNS('*','Relationship')].find(row=>row.getAttribute('Id')===id);
+ const target=(rel?.getAttribute('Target')||'').replace(/^\//,'');
+ const source=zip[target.startsWith('xl/')?target:'xl/'+target];
+ if(!source)throw Error('선택한 선수 시트를 읽을 수 없습니다.');
+ const shared=zip['xl/sharedStrings.xml']?[...xml(zip['xl/sharedStrings.xml']).getElementsByTagNameNS('*','si')].map(row=>row.textContent):[];
+ const styles=dateStyleSet(zip['xl/styles.xml']?xml(zip['xl/styles.xml']):null);
+ const rows=new Map(),duplicates=new Set();
+ for(const row of rowsToObjects(sheetRows(xml(source),shared,styles))){
+  const key=normalizePlayerMatchKey(pick(row,'선수명','선수','이름','성명'));
+  if(!key||duplicates.has(key))continue;
+  if(rows.has(key)){rows.delete(key);duplicates.add(key);continue;}
+  const birthYear=/^((?:19|20)\d{2})(?:\D|$)/.exec(String(pick(row,'생년','생년월일')||'').trim())?.[1]||'';
+  rows.set(key,{birthYear,note:pick(row,'주요내용')});
+ }
+ return rows;
+}
+function atDraftSheet(players,year,sourceRows){
+ const records=verifiedRecords(),firstYears=atFirstAppearanceYears(records);
+ const history=new Map(atCombinedRows().map(row=>[normalizePlayerMatchKey(row.player),row]));
+ const lastYear=String(Number(year)-1);
+ const previous=new Map(queryPlayerStats(records.matches.filter(match=>normDate(match.date).startsWith(lastYear+'-')))
+  .map(row=>[normalizePlayerMatchKey(row.player),row]));
+ const cutoff=[year+'-12-31',recordToday()].sort()[0],ratingYear=cutoff.slice(0,4);
+ const half=abilityHalfForDate(ratingYear,cutoff);
+ const rows=players.map(player=>{
+  const name=String(player.player).trim(),key=normalizePlayerMatchKey(name);
+  const historic=history.get(key),last=previous.get(key),extra=sourceRows.get(key);
+  const joined=atSavedJoin(historic?.joined)||firstYears.get(key);
+  const joinedYear=String(joined||'').match(/^(?:19|20|21)\d{2}/)?.[0]||'';
+  const historyText=[joinedYear&&'입단 '+joinedYear,historic?.games!=null&&'경기수 '+historic.games,
+   historic?.goals!=null&&'득점 '+historic.goals].filter(Boolean).join(', ');
+  const titleText=[['league','리그'],['champs','챔스'],['fa','FA컵']]
+   .filter(([field])=>historic?.[field]>0).map(([field,label])=>label+' '+historic[field]+'회').join(', ');
+  const lastText=last&&(last.teamGames||last.att||last.g)?
+   ['경기수 '+last.att,'득점 '+last.g,last.teamGames&&'출석률 '+last.attendanceRate+'%'].filter(Boolean).join(', '):'';
+  const rating=playerAbilityRecordAtDate(name,ratingYear,half,cutoff,true);
+  return [name,player.no||'',player.engName||'',extra?.birthYear||'',player.pos||rating.position||'',rating.currentOvr,
+   ...['pac','sho','pas','dri','def','phy'].map(skill=>rating.display[skill]),
+   extra?.note||player.memo||'',historyText,titleText,lastText];
+ });
+ return {name:'Data Base',head:AT_DRAFT_HEAD,rows};
+}
+async function atDownloadDraft(form){
+ if(!admin)return;
+ const button=form.querySelector('button[type="submit"]');
+ if(button.disabled)return;
+ const year=form.elements.year.value;
+ if(!/^(?:19|20|21)\d{2}$/.test(year)){toast('대상 시즌을 네 자리 연도로 입력하세요.');return;}
+ const players=atDraftPlayers(year);
+ if(!players.length){toast('선수명단에서 출전으로 표시된 선수가 없습니다.');return;}
+ button.disabled=true;
+ try{
+  const file=form.elements.source.files[0];
+  const supplemental=file?await atDraftSourceRows(file):new Map();
+  if(!admin||!form.isConnected)return;
+  const sheet=withRenderCalculationCache(()=>atDraftSheet(players,year,supplemental));
+  downloadBlob('GGFC_'+year+'_드래프트_선수명단.xlsx',buildXlsx([sheet]));
+  toast('출전 선수 '+sheet.rows.length+'명의 Excel을 내려받았습니다.');
+ }catch(error){toast(error.message||'드래프트 Excel을 만들지 못했습니다.');}
+ finally{button.disabled=false;}
+}
 function renderAllTimeRecords(){
  const root=document.getElementById('allTimeContent');if(!root)return;
  if(!admin&&atState.scope==='archive')atState.scope='total';
@@ -312,12 +418,18 @@ function renderAllTimeRecords(){
  ).join('')+'</div>';
  root.onclick=e=>{const scopeButton=e.target.closest('[data-at-scope]');if(scopeButton){const scope=scopeButton.dataset.atScope;if(scope==='archive'&&!admin)return;atState.scope=scope;renderAllTimeRecords();root.querySelector('[data-at-scope="'+atState.scope+'"]')?.focus({preventScroll:true});return;}const b=e.target.closest('[data-at-metric]');if(!b)return;atState.metric=b.dataset.atMetric;renderAllTimeRecords();root.querySelector('[data-at-metric="'+atState.metric+'"]').focus({preventScroll:true});};
  root.oninput=e=>{if(e.target.id==='atSearch'){atState.search=e.target.value;document.getElementById('atResults').innerHTML=atResultsHtml();}};
+ root.onsubmit=e=>{if(e.target.id==='atDraftExport'){e.preventDefault();atDownloadDraft(e.target);}};
  if(Object.hasOwn(AT_AWARD_SHEETS,atState.scope)){root.innerHTML=subnav+allTimeAwardsHtml(atState.scope);return;}
  const data=DB.settings?.allTimeRecords,live=atModernRecords(),rows=atDisplayRows(live),archive=atState.scope==='archive';
  const archiveHero=archive?'<div class="at-hero at-hero-archive"><div><span>GGFC · HISTORICAL ARCHIVE</span><h3>2019~2025 · 역대기록</h3><p>현재 선수명단 등록 여부와 관계없이 기록이 있는 모든 선수를 표시합니다.</p></div><strong>'+rows.length+'<small>역대 선수</small></strong></div>':'';
  const scope=archive?'2019~2025 역대기록 시트의 원본 통합값입니다. 2026년 이후 경기기록은 이 화면에 더하지 않습니다.':'기존 2019~2025 통합값에 2026-01-01 이후 경기기록의 득점과 출전 경기수를 더합니다. 출석은 경기당 1회이며 같은 날 여러 경기는 각각 셉니다.';
  root.innerHTML=subnav+(rows.length?archiveHero+(admin?'<div class="at-scope"><b>집계 기준 · '+(archive?'2019~2025 원본 보관':'과거 기록 + 경기기록 자동 가산')+'</b><p>'+scope+' 시즌·대회 조회 필터의 영향을 받지 않습니다.</p><p>'+(archive?'기존 우승 기록도 원본대로 유지합니다.':'2026년 이후 우승은 우승기록 시트에 기재된 감독·코치·선수에게 대회당 1회 반영합니다. 경기기록 최종일: '+esc(live.lastDate||'기록 없음')+'.')+'</p>'+(!archive&&!allTimeRows().length?'<p>2019~2025 자료가 아직 없습니다. 현재는 2026년 이후 기록만 표시합니다.</p>':'')+'</div>':'')+'<div class="at-filters" role="group" aria-label="역대기록 순위 기준">'+AT_METRICS.map(m=>'<button type="button" data-at-metric="'+m.key+'" aria-pressed="'+(m.key===atState.metric)+'">'+m.label+'</button>').join('')+'</div><label class="at-search">선수 이름 검색<input type="search" id="atSearch" placeholder="전체 역대 선수 검색" value="'+esc(atState.search)+'"></label><div id="atResults">'+atResultsHtml()+'</div><p class="at-footnote">동일 기록은 공동 순위(1·2·2·4), 동점 내 이름순으로 표시합니다. 상단은 정렬된 첫 3명입니다. 우승 합계는 리그 + FA컵 + 챔스이며 빈 우승 칸은 0회입니다. 기존 경기수·득점이 미입력이면 전체 누적도 —로 표시하고 2026년 이후분은 별도 안내합니다. 사진이 없거나 불러오지 못하면 이름 첫 글자를 표시합니다.</p>':'<div class="at-empty"><b>'+(archive?'2019~2025 역대기록이 없습니다.':'아직 등록된 기록이 없습니다.')+'</b><p>관리자 모드 → 데이터 관리에서 역대기록, 경기기록 또는 우승기록 시트가 포함된 엑셀을 업로드하세요.</p></div>');
  const warnings=[...(data?.warnings||[]),...(!archive?live.warnings:[])];
+ if(admin&&!archive){
+  const filters=root.querySelector('.at-filters');
+  if(filters)filters.insertAdjacentHTML('beforebegin',atDraftExportHtml());
+  else root.insertAdjacentHTML('beforeend',atDraftExportHtml());
+ }
  if(admin&&warnings.length)root.insertAdjacentHTML('beforeend','<details class="at-audit"><summary>관리자 · 원본 수치 확인 '+warnings.length+'건</summary><ul>'+warnings.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul></details>');
  if(admin&&archive)root.insertAdjacentHTML('beforeend','<p class="at-admin-note">보관 자료 관리: 엑셀 역대기록 시트에 2019~2025 값만 입력해 재업로드하세요. 해당 시트가 없으면 기존 자료를 유지하고, 헤더만 있는 빈 시트는 보관 자료를 비웁니다. 내보내기도 보관 원본만 사용하므로 2026년 이후분이 중복 가산되지 않습니다.</p>');
 }
@@ -358,6 +470,9 @@ function atModernRecords(){
 }
 function atDisplayRows(live){
  if(atState.scope==='archive')return allTimeRows();
+ return atCombinedRows(live);
+}
+function atCombinedRows(live){
  live=live||atModernRecords();const combined=new Map();
  for(const p of allTimeRows())combined.set(normalizePlayerMatchKey(p.player),{...p,baseGames:p.games,baseGoals:p.goals,addedGames:0,addedGoals:0});
  const ensure=(key,name)=>{
