@@ -605,7 +605,7 @@ function atPosterData(){
   if(year>='2026')years.add(year);
  }
  const players=new Map(atCombinedRows().map(row=>[normalizePlayerMatchKey(row.player),row]));
- const seasons=[...years].sort().map(year=>{
+ const seasons=[...years].sort((a,b)=>b.localeCompare(a)).map(year=>{
   const rows=archive.has(year)?atArchiveSeasonRecords(archive.get(year)):atCurrentSeasonRecords(records,year);
   const byName=new Map();
   for(const row of rows){
@@ -652,7 +652,7 @@ function atDrawRecordPoster(ctx,{years,rows},crest){
  if(crest)ctx.drawImage(crest,38,23,130,130);
  label('GGFC    /    ALL-TIME RECORDS',titleX,47,820,26,gold,700,'left');
  label('GG풋살리그 역대 선수기록',titleX,113,1000,61,white,800,'left');
- const range=years.length>1?years[0]+' – '+years.at(-1):years[0]||'통합 기록';
+ const range=years.length>1?years.at(-1)+' – '+years[0]:years[0]||'통합 기록';
  label(range,1160,67,506,51,gold,800,'right');
  label('선수 '+rows.length+'명   ·   가나다순',1160,128,506,27,white,600,'right');
 
@@ -660,7 +660,7 @@ function atDrawRecordPoster(ctx,{years,rows},crest){
  const totalWidth=years.length?460:tableWidth;
  const seasonWidth=(tableWidth-totalWidth)/(years.length||1);
  const totalCells=[42,108,60,55,55,46,46,48].map(n=>n*totalWidth/460);
- const yearCells=[.27,.25,.48].map(n=>n*seasonWidth);
+ const yearCells=[.27,.07,.21,.07,.38].map(n=>n*seasonWidth);
  function cells(x,y,widths,values,size,color,weight){
   widths.forEach((w,i)=>{
    label(values[i],x,y,w,size,color,weight);
@@ -677,7 +677,7 @@ function atDrawRecordPoster(ctx,{years,rows},crest){
    const x=margin+totalWidth+i*seasonWidth;
    if(i%2===0)fill(x,y,seasonWidth,header,'#303641');
    label(year+' 시즌',x,y+22,seasonWidth,23,gold,700);
-   cells(x,y+60,yearCells,['경기','득점','출석률'],18,white,600);
+   cells(x,y+60,yearCells,['경기','/','득점','/','출석률'],17,white,600);
   });
  }
  let y=top;
@@ -699,7 +699,8 @@ function atDrawRecordPoster(ctx,{years,rows},crest){
    fill(left,y,2,rowHeight,'#c0c7cf');
    if(!stat)return;
    const rate=stat.attendanceRate;
-   cells(left,center,yearCells,[stat.games,stat.goals,rate==null?'':rate+'%'],size,ink,600);
+   const values=[stat.games??'—','/',stat.goals??'—','/',rate==null?'—':rate+'%'];
+   cells(left,center,yearCells,values,Math.min(size,20),ink,600);
   });
   y+=rowHeight;
   fill(margin,y-1,tableWidth,1,'#d9dee3');
@@ -742,7 +743,7 @@ async function atSaveRecordPoster(button){
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     if(!blob?.size)continue;
     if(!admin)return;
-    downloadBlob('GGFC_역대선수기록_'+data.years.join('_')+'.png',blob);
+    downloadBlob('GGFC_역대선수기록_'+data.years.slice().reverse().join('_')+'.png',blob);
     toast('전체 '+data.rows.length+'명 저장 완료 · '+canvas.width+' × '+canvas.height+'px');
     return;
    }finally{canvas.width=canvas.height=0;}
