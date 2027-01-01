@@ -2,6 +2,7 @@
 const AT_METRICS=[{key:'goals',label:'통합 득점',unit:'골'},{key:'games',label:'통합 경기수',unit:'경기'},{key:'titles',label:'통합 우승',unit:'회'},{key:'league',label:'리그 우승',unit:'회'},{key:'fa',label:'FA컵 우승',unit:'회'},{key:'champs',label:'챔스 우승',unit:'회'}];
 const AT_DEFAULT_SCOPE='historicTeamTitles';
 const atState={metric:'goals',search:'',scope:AT_DEFAULT_SCOPE};
+const atSeasonState={year:'',search:'',open:false};
 const AT_DRAFT_HEAD='선수명,등번호,영문이름,생년,포지션,OVR,PAC,SHO,PAS,DRI,DEF,PHY,주요내용,연혁,우승경력,작년기록';
 function atHeader(v){return String(v||'').normalize('NFKC').replace(/\s/g,'');}
 const AT_AWARD_SHEETS={
@@ -496,6 +497,104 @@ function atDownloadDraft(form){
  }catch(error){toast(error.message||'드래프트 Excel을 만들지 못했습니다.');}
  finally{button.disabled=false;}
 }
+function atArchiveSeasonColumns(){
+ const columns=new Map();
+ const archive=DB.settings?.allTimeRecords;
+ for(const header of archive?.headers||Object.keys(archive?.sourceRows?.[0]||{})){
+  const match=/^(2019|202[0-5])년?(경기수|득점|출석률|출석율)$/.exec(atHeader(header));
+  if(!match)continue;
+  const [,year,label]=match;
+  if(!columns.has(year))columns.set(year,{});
+  const metric=label==='경기수'?'games':label==='득점'?'goals':'attendanceRate';
+  columns.get(year)[metric]=header;
+ }
+ return columns;
+}
+
+function atArchiveSeasonRecords(columns){
+ const names=new Map(allTimeRows().map(row=>[normalizePlayerMatchKey(row.player),row.player]));
+ const readCount=value=>{
+  const text=String(value??'').trim().replace(/,/g,'');
+  return /^\d+$/.test(text)?Number(text):null;
+ };
+ return (DB.settings?.allTimeRecords?.sourceRows||[]).flatMap(row=>{
+  const player=names.get(normalizePlayerMatchKey(pick(row,'선수','선수명','이름')));
+  if(!player)return [];
+  const games=readCount(row[columns.games]),goals=readCount(row[columns.goals]);
+  const raw=String(row[columns.attendanceRate]??'').trim();
+  const explicitPercent=raw.endsWith('%');
+  const value=raw?Number(raw.replace(/%$/,'')):NaN;
+  const percent=!explicitPercent&&value<=1?value*100:value;
+  const attendanceRate=Number.isFinite(percent)&&percent>=0&&percent<=100?Math.round(percent*10)/10:null;
+  return games===null&&goals===null&&attendanceRate===null?[]:[{player,games,goals,attendanceRate}];
+ });
+}
+
+function atCurrentSeasonRecords(records,year){
+ const matches=records.matches.filter(match=>normDate(match.date).slice(0,4)===year);
+ if(!matches.length)return [];
+ const {players}=atModernRecords({...records,matches});
+ const opportunities=new Map();
+ for(const {player,teamGames} of queryPlayerStats(matches)){
+  if(!teamGames)continue;
+  const key=normalizePlayerMatchKey(player);
+  opportunities.set(key,Math.max(opportunities.get(key)||0,teamGames));
+  if(!players.has(key))players.set(key,{player,games:0,goals:0});
+ }
+ return [...players].map(([key,player])=>{
+  const teamGames=opportunities.get(key);
+  return {...player,attendanceRate:teamGames?pct(player.games,teamGames):null};
+ });
+}
+
+function atSeasonResultsHtml(rows,year){
+ const query=normalizePlayerMatchKey(atSeasonState.search);
+ const filtered=rows.filter(row=>normalizePlayerMatchKey(row.player).includes(query));
+ if(!filtered.length)return '<div class="at-empty"><b>'+(rows.length?'검색 결과가 없습니다.':'표시할 시즌 기록이 없습니다.')+'</b></div>';
+ return '<div class="at-table-wrap" tabindex="0" role="region" aria-label="'+esc(year)+'년 선수별 경기수·득점·출석률">'+
+  '<table class="at-table"><thead><tr><th scope="col">선수</th><th scope="col">경기수</th><th scope="col">득점</th><th scope="col">출석률</th></tr></thead><tbody>'+
+  filtered.map(row=>'<tr><th scope="row">'+esc(row.player)+'</th><td>'+atValue(row.games)+'</td><td>'+atValue(row.goals)+'</td><td>'+
+   (row.attendanceRate===null?'—':atValue(row.attendanceRate)+'%')+'</td></tr>').join('')+'</tbody></table></div>';
+}
+
+function renderAllTimeSeasonPanel(root){
+ const records=verifiedRecords(),archiveColumns=atArchiveSeasonColumns();
+ const currentYears=records.matches.map(match=>normDate(match.date).slice(0,4)).filter(year=>year>='2026');
+ const years=[...new Set([...archiveColumns.keys(),...currentYears])].sort((a,b)=>b.localeCompare(a));
+ if(!years.includes(atSeasonState.year))atSeasonState.year=years[0]||'';
+ const anchor=root.querySelector('.at-filters');
+ const controls=years.length?
+  '<div class="at-season-controls"><label for="atSeasonYear">시즌<select id="atSeasonYear">'+
+  years.map(year=>'<option value="'+esc(year)+'"'+(year===atSeasonState.year?' selected':'')+'>'+esc(year)+'년</option>').join('')+
+  '</select></label><label for="atSeasonSearch">선수 이름<input type="search" id="atSeasonSearch" placeholder="시즌 선수 검색" value="'+esc(atSeasonState.search)+'"></label></div>'+
+  '<p id="atSeasonSource" class="at-season-source"></p><div id="atSeasonResults"></div>':
+  '<div class="at-empty"><b>등록된 시즌 기록이 없습니다.</b></div>';
+ const markup='<details class="at-season"'+(atSeasonState.open?' open':'')+'><summary>시즌별 기록</summary>'+controls+'</details>';
+ if(anchor)anchor.insertAdjacentHTML('beforebegin',markup);
+ else root.insertAdjacentHTML('beforeend',markup);
+ const panel=root.querySelector('.at-season');
+ const yearSelect=panel.querySelector('#atSeasonYear'),search=panel.querySelector('#atSeasonSearch');
+ const source=panel.querySelector('#atSeasonSource'),results=panel.querySelector('#atSeasonResults');
+ let rows=null;
+ const updateTable=()=>{results.innerHTML=atSeasonResultsHtml(rows,atSeasonState.year);};
+ const loadSeason=()=>{
+  const year=atSeasonState.year,columns=archiveColumns.get(year);
+  rows=withRenderCalculationCache(()=>columns?atArchiveSeasonRecords(columns):atCurrentSeasonRecords(records,year));
+  rows.sort((a,b)=>(b.games??-1)-(a.games??-1)||(b.goals??-1)-(a.goals??-1)||compareNamesKo(a.player,b.player));
+  source.textContent=columns?'통합 엑셀 역대기록 · 미입력은 —로 표시':'경기기록 · 완료 경기 기준';
+  updateTable();
+ };
+ panel.ontoggle=()=>{
+  if(!panel.isConnected)return;
+  atSeasonState.open=panel.open;
+  if(panel.open&&yearSelect&&rows===null)loadSeason();
+ };
+ if(!yearSelect)return;
+ yearSelect.onchange=()=>{atSeasonState.year=yearSelect.value;loadSeason();};
+ search.oninput=()=>{atSeasonState.search=search.value;if(rows)updateTable();};
+ if(panel.open)loadSeason();
+}
+
 function renderAllTimeRecords(){
  const root=document.getElementById('allTimeContent');if(!root)return;
  if(!admin&&atState.scope==='archive')atState.scope='total';
@@ -517,6 +616,7 @@ function renderAllTimeRecords(){
  const scope=archive?'2019~2025 역대기록 시트의 원본 통합값입니다. 2026년 이후 경기기록은 이 화면에 더하지 않습니다.':'기존 2019~2025 통합값에 2026-01-01 이후 경기기록의 득점과 출전 경기수를 더합니다. 출석은 경기당 1회이며 같은 날 여러 경기는 각각 셉니다.';
  root.innerHTML=subnav+(rows.length?archiveHero+(admin?'<div class="at-scope"><b>집계 기준 · '+(archive?'2019~2025 원본 보관':'과거 기록 + 경기기록 자동 가산')+'</b><p>'+scope+' 시즌·대회 조회 필터의 영향을 받지 않습니다.</p><p>'+(archive?'기존 우승 기록도 원본대로 유지합니다.':'2026년 이후 우승은 우승기록 시트에 기재된 감독·코치·선수에게 대회당 1회 반영합니다. 경기기록 최종일: '+esc(live.lastDate||'기록 없음')+'.')+'</p>'+(!archive&&!allTimeRows().length?'<p>2019~2025 자료가 아직 없습니다. 현재는 2026년 이후 기록만 표시합니다.</p>':'')+'</div>':'')+'<div class="at-filters" role="group" aria-label="역대기록 순위 기준">'+AT_METRICS.map(m=>'<button type="button" data-at-metric="'+m.key+'" aria-pressed="'+(m.key===atState.metric)+'">'+m.label+'</button>').join('')+'</div><label class="at-search">선수 이름 검색<input type="search" id="atSearch" placeholder="전체 역대 선수 검색" value="'+esc(atState.search)+'"></label><div id="atResults">'+atResultsHtml()+'</div><p class="at-footnote">동일 기록은 공동 순위(1·2·2·4), 동점 내 이름순으로 표시합니다. 상단은 정렬된 첫 3명입니다. 우승 합계는 리그 + FA컵 + 챔스이며 빈 우승 칸은 0회입니다. 기존 경기수·득점이 미입력이면 전체 누적도 —로 표시하고 2026년 이후분은 별도 안내합니다. 사진이 없거나 불러오지 못하면 이름 첫 글자를 표시합니다.</p>':'<div class="at-empty"><b>'+(archive?'2019~2025 역대기록이 없습니다.':'아직 등록된 기록이 없습니다.')+'</b><p>관리자 모드 → 데이터 관리에서 역대기록, 경기기록 또는 우승기록 시트가 포함된 엑셀을 업로드하세요.</p></div>');
  const warnings=[...(data?.warnings||[]),...(!archive?live.warnings:[])];
+ if(!archive)renderAllTimeSeasonPanel(root);
  if(admin&&!archive){
   const filters=root.querySelector('.at-filters');
   if(filters)filters.insertAdjacentHTML('beforebegin',atDraftExportHtml());
@@ -527,9 +627,9 @@ function renderAllTimeRecords(){
 }
 
 /* Derive additions each time; never write combined totals into the archive. */
-function atModernRecords(){
+function atModernRecords(records=verifiedRecords()){
  const matchesById=new Map(),ambiguous=new Set(),warnings=[],players=new Map();let lastDate='';
- for(const m of verifiedRecords().matches||[]){
+ for(const m of records.matches||[]){
   const date=normDate(m.date),id=detailMatchKey(m.id),home=String(m.home||'').trim(),away=String(m.away||'').trim();
   if(!id||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<'2026-01-01'||!home||!away)continue;
   const round=String(m.round||'').trim(),no=String(m.no||'').trim();
@@ -542,14 +642,14 @@ function atModernRecords(){
  const ensure=name=>{const key=normalizePlayerMatchKey(name);if(!players.has(key))players.set(key,{player:String(name).normalize('NFKC').trim(),games:0,goals:0});return players.get(key);};
  const resolve=r=>{const m=matchesById.get(detailMatchKey(r.id));return m&&m.teams.has(String(r.team||'').trim())?m:null;};
  const attendanceSeen=new Set();
- for(const r of verifiedRecords().attendance||[]){
+ for(const r of records.attendance||[]){
   const m=resolve(r),name=normalizePlayerMatchKey(r.player);if(!m||!name||isOwnGoalPlayer(r.player))continue;
   const key=JSON.stringify([m.key,name]);if(attendanceSeen.has(key))continue;attendanceSeen.add(key);ensure(r.player).games++;
  }
  // First sum goal entries per imported match ID; duplicate aliases for the same
  // fixture are reconciled once, rather than counting the fixture twice.
  const goalsByFixture=new Map();
- for(const r of verifiedRecords().goals||[]){
+ for(const r of records.goals||[]){
   const m=resolve(r),name=normalizePlayerMatchKey(r.player),g=Number(r.g);if(!m||!name||isOwnGoalPlayer(r.player)||!Number.isSafeInteger(g)||g<=0)continue;
   const key=JSON.stringify([m.key,String(r.team||'').trim(),name]);if(!goalsByFixture.has(key))goalsByFixture.set(key,{player:r.player,counts:new Map()});
   const counts=goalsByFixture.get(key).counts,id=detailMatchKey(r.id);counts.set(id,(counts.get(id)||0)+g);
