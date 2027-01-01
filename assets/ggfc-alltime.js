@@ -220,25 +220,32 @@ function allTimeTeamTitleRecords(){
  const sources=[archive.length?AT_AWARD_SHEETS.historicTeamTitles.name:'',recent.length?'우승기록':''].filter(Boolean);
  return {rows:[...archive,...recent],sources};
 }
-function allTimeTeamTitlesHtml(rows){
+function atTitleTeams(rows){
  const teams=new Map();
  for(const row of rows){
   const name=allTimeAwardTeamName(row.team),key=teamRecordTeamKey(name);
   if(!teams.has(key))teams.set(key,{name,rows:[]});
   teams.get(key).rows.push(row);
  }
- const ordered=[...teams.values()].sort((a,b)=>b.rows.length-a.rows.length||compareNamesKo(teamDisplayName(a.name),teamDisplayName(b.name)));
+ return [...teams.values()].sort((a,b)=>b.rows.length-a.rows.length||compareNamesKo(teamDisplayName(a.name),teamDisplayName(b.name)));
+}
+function atTitleGroups(team){
+ const groups=new Map(AT_TEAM_TITLE_COMPETITIONS.map(({label})=>[label,[]]));
+ for(const row of team.rows){
+  const label=allTimeTitleCompetition(row.title)?.label||row.title;
+  if(!groups.has(label))groups.set(label,[]);
+  groups.get(label).push(row);
+ }
+ return groups;
+}
+function allTimeTeamTitlesHtml(rows){
+ const ordered=atTitleTeams(rows);
  const crests='<ul class="at-title-crests" aria-label="우승팀">'+ordered.map(team=>{
   const name=esc(teamDisplayName(team.name)),logo=teamLogo(team.name);
   return '<li>'+(logo?'<img class="team-logo-sm" src="'+esc(logo)+'" alt="'+name+'">':'<span class="at-crest-fallback">'+name+'</span>')+'</li>';
  }).join('')+'</ul>';
  return crests+'<div class="at-title-teams" aria-label="팀별 우승기록">'+ordered.map(team=>{
-  const groups=new Map(AT_TEAM_TITLE_COMPETITIONS.map(({label})=>[label,[]]));
-  for(const row of team.rows){
-   const label=allTimeTitleCompetition(row.title)?.label||row.title;
-   if(!groups.has(label))groups.set(label,[]);
-   groups.get(label).push(row);
-  }
+  const groups=atTitleGroups(team);
   const sections=[...groups].map(([label,titles])=>{
    const seasons=titles.slice().sort((a,b)=>b.year-a.year).map(row=>{
     const segment=row.segment&&(/^\d+$/.test(row.segment)?row.segment+'구간':row.segment);
@@ -660,7 +667,7 @@ function atDrawRecordPoster(ctx,{years,rows},crest){
  const totalWidth=years.length?460:tableWidth;
  const seasonWidth=(tableWidth-totalWidth)/(years.length||1);
  const totalCells=[42,108,60,55,55,46,46,48].map(n=>n*totalWidth/460);
- const yearCells=[.27,.07,.21,.07,.38].map(n=>n*seasonWidth);
+ const yearCells=[.28,.08,.23,.08,.33].map(n=>n*seasonWidth);
  function cells(x,y,widths,values,size,color,weight){
   widths.forEach((w,i)=>{
    label(values[i],x,y,w,size,color,weight);
@@ -672,19 +679,19 @@ function atDrawRecordPoster(ctx,{years,rows},crest){
   fill(margin,y,totalWidth,header,'#463723');
   label('선수 정보',margin,y+22,totalWidth*210/460,23,gold,700);
   label('통합 기록',margin+totalWidth*210/460,y+22,totalWidth*250/460,23,gold,700);
-  cells(margin,y+60,totalCells,['No.','선수','입단','경기','득점','리그','챔스','FA컵'],19,white,700);
+  cells(margin,y+60,totalCells,['No.','선수','입단','경기','득점','리그','챔스','FA컵'],21,white,700);
   years.forEach((year,i)=>{
    const x=margin+totalWidth+i*seasonWidth;
    if(i%2===0)fill(x,y,seasonWidth,header,'#303641');
-   label(year+' 시즌',x,y+22,seasonWidth,23,gold,700);
-   cells(x,y+60,yearCells,['경기','/','득점','/','출석률'],17,white,600);
+   label(year+' 시즌',x,y+22,seasonWidth,26,gold,700);
+   cells(x,y+60,yearCells,['경기','/','득점','/','출석률'],19,white,700);
   });
  }
  let y=top;
  rows.forEach((row,index)=>{
   if(index%perGroup===0){headings(y);y+=header;}
   const center=y+rowHeight/2;
-  const size=Math.min(22,rowHeight*.68);
+  const size=Math.min(25,rowHeight*.68);
   if(index%2)fill(margin,y,tableWidth,rowHeight,'#f2f4f7');
   fill(margin,y,totalWidth,rowHeight,index%2?'#f4ede1':'#fffaf1');
   const values=[index+1,row.player,row.entry,row.games,row.goals,row.league||'',row.champs||'',row.fa||''];
@@ -699,8 +706,8 @@ function atDrawRecordPoster(ctx,{years,rows},crest){
    fill(left,y,2,rowHeight,'#c0c7cf');
    if(!stat)return;
    const rate=stat.attendanceRate;
-   const values=[stat.games??'—','/',stat.goals??'—','/',rate==null?'—':rate+'%'];
-   cells(left,center,yearCells,values,Math.min(size,20),ink,600);
+   const values=[stat.games??'—','/',stat.goals??'—','/',rate==null?'—':Math.round(rate)+'%'];
+   cells(left,center,yearCells,values,Math.min(size,23),ink,600);
   });
   y+=rowHeight;
   fill(margin,y-1,tableWidth,1,'#d9dee3');
@@ -710,45 +717,161 @@ function atDrawRecordPoster(ctx,{years,rows},crest){
  label('GGFC   /   RECORD',width-margin-450,y+38,444,24,ink,800,'right');
 }
 
+function atTeamPosterData(){
+ const {rows}=allTimeTeamTitleRecords();
+ const teams=atTitleTeams(rows).map(team=>({
+  name:teamDisplayName(team.name),src:teamLogo(team.name),groups:atTitleGroups(team)
+ }));
+ const columns=[...new Set(teams.flatMap(team=>[...team.groups.keys()]))];
+ const years=rows.map(row=>Number(row.year)).sort((a,b)=>a-b);
+ const range=years[0]===years.at(-1)?String(years[0]):years[0]+'–'+years.at(-1);
+ return {teams,columns,range,count:rows.length};
+}
+
+function atTitlePeriod(row){
+ const half=String(row.half||'').replace(/반기$/,'');
+ const segment=String(row.segment||'').replace(/구간$/,'');
+ const detail=[half,segment].filter(Boolean).join('·');
+ return detail?String(row.year).slice(-2)+'('+detail+')':String(row.year);
+}
+
+function atDrawTeamPoster(ctx,data,crest){
+ const {teams,columns,range,count}=data;
+ const width=1600,height=ctx.canvas.height*width/ctx.canvas.width;
+ ctx.scale(ctx.canvas.width/width,ctx.canvas.width/width);
+ const gold='#f8d55c',white='#ffffff',silver='#e0e3e8';
+ function box(x,y,w,h,color){
+  ctx.fillStyle=color;
+  ctx.fillRect(x,y,w,h);
+ }
+ function text(value,x,y,size,maxWidth,color=white,weight=800,align='left'){
+  ctx.fillStyle=color;
+  ctx.font=weight+' '+size+'px GGFCRecord, "Malgun Gothic", sans-serif';
+  ctx.textAlign=align;
+  ctx.textBaseline='middle';
+  ctx.fillText(String(value),x,y,maxWidth);
+ }
+ function emblem(img,name,x,y,size){
+  if(!img){
+   ctx.beginPath();
+   ctx.arc(x,y,size*.42,0,2*Math.PI);
+   ctx.fillStyle='#33353a';
+   ctx.fill();
+   ctx.strokeStyle='#cfb786';
+   ctx.lineWidth=3;
+   ctx.stroke();
+   text(name,x,y,size*.17,size*.75,white,800,'center');
+   return;
+  }
+  const scale=size/Math.max(img.naturalWidth,img.naturalHeight);
+  const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
+  ctx.drawImage(img,x-w/2,y-h/2,w,h);
+ }
+ const shade=ctx.createRadialGradient(790,380,80,790,600,height*.82);
+ shade.addColorStop(0,'#3b3b3b');
+ shade.addColorStop(1,'#18181a');
+ box(0,0,width,height,shade);
+ emblem(crest,'GGFC',378,177,219);
+ text('GG리그 ('+range+')',536,90,62,930);
+ text('CHAMPIONS',531,179,99,930,white,900);
+ text('RECORDS',531,276,99,930,white,900);
+ const crestRows=Math.ceil(teams.length/6);
+ const perLine=Math.ceil(teams.length/crestRows);
+ teams.forEach((team,index)=>{
+  const line=Math.floor(index/perLine);
+  const n=Math.min(perLine,teams.length-line*perLine);
+  const step=Math.min(300,1540/n);
+  emblem(team.logo,team.name,width/2+(index%perLine-(n-1)/2)*step,520+line*280,Math.min(255,step*.98));
+ });
+ const start=776+(crestRows-1)*280;
+ box(72,start-64,1456,2,'#777369');
+ text('GGFC   /   역대 팀 우승기록',73,start-32,30,730,silver,700);
+ text(teams.length+'개 팀   ·   통합 '+count+'회',1528,start-32,31,730,white,700,'right');
+ const step=(height-start-50)/teams.length;
+ const cellWidth=940/columns.length;
+ teams.forEach((team,i)=>{
+  const y=start+i*step;
+  box(148,y,1380,step-18,'#1a1a1c');
+  box(148,y,1380,step-77,'#101012');
+  emblem(team.logo,team.name,158,y+(step-18)/2,170);
+  text(team.name,270,y+(step-77)/2,60,300,white,900);
+  columns.forEach((label,j)=>{
+   const titles=team.groups.get(label)||[];
+   const x=588+cellWidth*j,center=y+(step-77)/2;
+   box(x,y,cellWidth*.59,step-77,'#202023');
+   text(label==='정규리그'?'리그':label,x+cellWidth*.295,center,47,cellWidth*.51,white,800,'center');
+   text(titles.length||'–',x+cellWidth*.795,center,76,cellWidth*.36,gold,900,'center');
+   const periods=titles.slice().sort((a,b)=>a.year-b.year).map(atTitlePeriod);
+   const lines=periods.length>4?2:1;
+   const perRow=Math.ceil(periods.length/lines);
+   for(let line=0;line<lines;line++){
+    const dates=periods.slice(line*perRow,(line+1)*perRow).join(', ');
+    text(dates,x+cellWidth/2,y+step-48+(line-(lines-1)/2)*27,lines===1?29:24,cellWidth-12,silver,600,'center');
+   }
+  });
+ });
+}
+
+async function atPosterImage(src){
+ if(!src)return null;
+ const image=new Image();
+ image.src=src;
+ try{await image.decode();return image;}catch{return null;}
+}
+
+async function atPosterPng(width,height,scales,draw){
+ let error;
+ for(const scale of scales){
+  const canvas=document.createElement('canvas');
+  try{
+   canvas.width=width*scale;
+   canvas.height=height*scale;
+   const ctx=canvas.getContext('2d');
+   if(!ctx)continue;
+   draw(ctx);
+   if(!ctx.getImageData(0,canvas.height-1,1,1).data[3])continue;
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+   if(blob?.size)return {blob,width:canvas.width,height:canvas.height};
+  }catch(err){error=err;}
+  finally{canvas.width=canvas.height=0;}
+ }
+ throw error||Error('이미지를 만들 메모리가 부족합니다. 다른 창을 닫고 다시 시도해 주세요.');
+}
+
 let atPosterBusy=false;
-async function atSaveRecordPoster(button){
+async function atSaveRecordPoster(button,teamMode=false){
  if(!admin||atPosterBusy)return;
  const original=button.textContent;
  atPosterBusy=true;
  button.disabled=true;
- button.textContent='전체 기록 이미지 생성 중…';
+ button.textContent='이미지 생성 중…';
  let font;
  try{
-  const data=withRenderCalculationCache(atPosterData);
-  if(!data.rows.length)throw Error('저장할 선수 기록이 없습니다.');
-  const crest=new Image();
-  crest.src=document.querySelector('[data-card-center-src]')?.dataset.cardCenterSrc||'icons/ggfc-club-emblem.png';
-  const image=crest.decode().then(()=>crest,()=>null);
+  const data=withRenderCalculationCache(teamMode?atTeamPosterData:atPosterData);
+  const count=teamMode?data.teams.length:data.rows.length;
+  if(!count)throw Error('저장할 기록이 없습니다.');
+  const crest=atPosterImage(document.querySelector('[data-card-center-src]')?.dataset.cardCenterSrc||'icons/ggfc-club-emblem.png');
   if(window.FontFace){
    font=await new FontFace('GGFCRecord','url("assets/fonts/GGFCBody.woff")',{weight:'100 900'}).load().catch(()=>null);
    if(font)document.fonts.add(font);
   }
-  const logo=await image;
-  const height=Math.min(2047,Math.max(240,Math.round(86+data.rows.length*13.5)));
-  for(const scale of [4,3,2]){
-   if(!admin)return;
-   const canvas=document.createElement('canvas');
-   try{
-    canvas.width=428*scale;
-    canvas.height=height*scale;
-    const ctx=canvas.getContext('2d');
-    if(!ctx)continue;
-    atDrawRecordPoster(ctx,data,logo);
-    if(!ctx.getImageData(0,canvas.height-1,1,1).data[3])continue;
-    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-    if(!blob?.size)continue;
-    if(!admin)return;
-    downloadBlob('GGFC_역대선수기록_'+data.years.slice().reverse().join('_')+'.png',blob);
-    toast('전체 '+data.rows.length+'명 저장 완료 · '+canvas.width+' × '+canvas.height+'px');
-    return;
-   }finally{canvas.width=canvas.height=0;}
+  const logo=await crest;
+  let result,filename,missing=0;
+  if(teamMode){
+   await Promise.all(data.teams.map(async team=>{team.logo=await atPosterImage(team.src);}));
+   missing=data.teams.filter(team=>!team.logo).length;
+   const height=826+count*186+280*(Math.ceil(count/6)-1);
+   result=await atPosterPng(1600,height,[2,1.5,1],ctx=>atDrawTeamPoster(ctx,data,logo));
+   filename='GGFC_팀우승기록_'+data.range+'.png';
+  }else{
+   const height=Math.min(2047,Math.max(240,Math.round(86+count*13.5)));
+   result=await atPosterPng(428,height,[6,5,4,3,2],ctx=>atDrawRecordPoster(ctx,data,logo));
+   filename='GGFC_역대선수기록_'+data.years.slice().reverse().join('_')+'.png';
   }
-  throw Error('이미지를 만들 메모리가 부족합니다. 다른 창을 닫고 다시 시도해 주세요.');
+  if(!admin)return;
+  downloadBlob(filename,result.blob);
+  toast('전체 '+count+(teamMode?'개 팀':'명')+' 저장 완료 · '+result.width+' × '+result.height+'px'+
+   (missing?' · 로고 '+missing+'개는 팀명으로 표시했습니다.':''));
  }catch(error){toast('이미지 저장 실패 · '+error.message);}
  finally{
   if(font)document.fonts.delete(font);
@@ -773,7 +896,20 @@ function renderAllTimeRecords(){
  root.onclick=e=>{const scopeButton=e.target.closest('[data-at-scope]');if(scopeButton){const scope=scopeButton.dataset.atScope;if(scope==='archive'&&!admin)return;atState.scope=scope;renderAllTimeRecords();root.querySelector('[data-at-scope="'+atState.scope+'"]')?.focus({preventScroll:true});return;}const b=e.target.closest('[data-at-metric]');if(!b)return;atState.metric=b.dataset.atMetric;renderAllTimeRecords();root.querySelector('[data-at-metric="'+atState.metric+'"]').focus({preventScroll:true});};
  root.oninput=e=>{if(e.target.id==='atSearch'){atState.search=e.target.value;document.getElementById('atResults').innerHTML=atResultsHtml();}};
  root.onsubmit=e=>{if(e.target.id==='atDraftExport'){e.preventDefault();atDownloadDraft(e.target);}};
- if(Object.hasOwn(AT_AWARD_SHEETS,atState.scope)){root.innerHTML=subnav+allTimeAwardsHtml(atState.scope);return;}
+ if(Object.hasOwn(AT_AWARD_SHEETS,atState.scope)){
+  root.innerHTML=subnav+allTimeAwardsHtml(atState.scope);
+  const crests=root.querySelector('.at-title-crests');
+  if(admin&&atState.scope==='historicTeamTitles'&&crests){
+   const button=document.createElement('button');
+   button.type='button';
+   button.className='btn primary at-save-team-poster';
+   button.dataset.exportIgnore='';
+   button.textContent='팀 우승기록 이미지 저장';
+   button.onclick=()=>atSaveRecordPoster(button,true);
+   crests.before(button);
+  }
+  return;
+ }
  const data=DB.settings?.allTimeRecords,live=atModernRecords(),rows=atDisplayRows(live),archive=atState.scope==='archive';
  const archiveHero=archive?'<div class="at-hero at-hero-archive"><div><span>GGFC · HISTORICAL ARCHIVE</span><h3>2019~2025 · 역대기록</h3><p>현재 선수명단 등록 여부와 관계없이 기록이 있는 모든 선수를 표시합니다.</p></div><strong>'+rows.length+'<small>역대 선수</small></strong></div>':'';
  const scope=archive?'2019~2025 역대기록 시트의 원본 통합값입니다. 2026년 이후 경기기록은 이 화면에 더하지 않습니다.':'기존 2019~2025 통합값에 2026-01-01 이후 경기기록의 득점과 출전 경기수를 더합니다. 출석은 경기당 1회이며 같은 날 여러 경기는 각각 셉니다.';
