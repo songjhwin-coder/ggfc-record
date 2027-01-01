@@ -1901,6 +1901,7 @@ function teamChip(n){
 function playerCardQueryAttrs(info){
   if(!info) return '';
   const query={comp:info.comp||squadQueryContext(info).comp,start:info.start||'',end:info.end||'',year:info.year||'',half:info.half||(/^(H1|H2)$/.test(info.mode)?info.mode:''),asOf:info.asOf||'',allCompetitions:info.allCompetitions===true};
+  if(info.editionYear)query.editionYear=info.editionYear;
   return ' data-card-query="'+esc(JSON.stringify(query))+'"';
 }
 function resolvePlayerCardQuery(query){
@@ -4378,7 +4379,7 @@ function openPlayerCard(player,query){
   club.title=team?teamDisplayName(team):"";
   const card=club.closest(".ggfc-player-card");
   updatePlayerCardTeamRibbons(card);
-  applyPlayerCardBranding(card);
+  applyPlayerCardBranding(card,cardInfo.editionYear||year);
 
   const mask=$("#playerCardMask");
   if(!mask.classList.contains('on')){playerCardReturnFocus=document.activeElement;playerCardBodyOverflow=document.body.style.overflow;}

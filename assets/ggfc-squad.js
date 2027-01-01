@@ -191,14 +191,15 @@ function renderTeamSquad(){
   const panel=document.getElementById(input.getAttribute('aria-controls'));if(!panel)return;
   const label=input.closest('.ts-roster-switch')?.querySelector('b');
   const team=model.teams[Number(panel.dataset.teamIndex)];
+  const rosterQuery={...query,editionYear:team.date.slice(0,4)||query.year};
   let compact=null,showCards=false;
   const ensureCards=()=>{
    if(panel.dataset.cardsReady)return;
-   const careerMap=careerFrameStatsMap(query.asOf),editionYear=latestMatchDate().slice(0,4);
+   const careerMap=careerFrameStatsMap(rosterQuery.asOf);
    panel.replaceChildren(...team.members.map(member=>{
     const item=document.createElement('article');
     item.className='ts-roster-card';
-    item.append(squadPlayerCard(member,team.team,query,careerMap,editionYear));
+    item.append(squadPlayerCard(member,team.team,rosterQuery,careerMap));
     const meta=playerCardBaseFormHtml(member.ability)||'<div class="pc-ability-meta-row"><span>BASE <b>—</b></span><span class="pc-form-badge normal">FORM 평가 보류</span></div>';
     item.insertAdjacentHTML('beforeend','<div class="atr-ability-meta">'+meta+'</div>');
     return item;
@@ -207,7 +208,7 @@ function renderTeamSquad(){
   };
   const ensureCompact=()=>{
    if(compact)return;
-   panel.insertAdjacentHTML('beforebegin',squadCompactRoster(team.members,query,panel.id));
+   panel.insertAdjacentHTML('beforebegin',squadCompactRoster(team.members,rosterQuery,panel.id));
    compact=panel.previousElementSibling;
    compact.querySelector('button[data-squad-layout]').onclick=()=>{
     showCards=!showCards;
@@ -277,7 +278,7 @@ function squadCompactRoster(members,query,id){
   '<ul aria-label="등록 선수 명단">'+heading+rows+'</ul></div>';
 }
 
-function squadPlayerCard(member,team,query,careerMap,editionYear){
+function squadPlayerCard(member,team,query,careerMap){
  const source=document.querySelector('#playerCardContainer .ggfc-player-card');
  const button=document.createElement('button');button.type='button';button.className='ts-player-card-button';button.setAttribute('aria-label',member.name+' '+squadRoleLabel(member.role)+' 선수카드 보기');
  if(!source){button.textContent=member.name;button.onclick=()=>openPlayerCard(member.name,query);return button;}
@@ -290,7 +291,7 @@ function squadPlayerCard(member,team,query,careerMap,editionYear){
  ['Pac','Sho','Pas','Dri','Def','Phy'].forEach(k=>text('playerCardStat'+k,ability?Math.floor(ability[k.toLowerCase()]):'—'));
  const tier=careerFrameState(careerMap[member.name]||{}).tier;card.dataset.careerTier=tier.id;text('playerCardFrameBadge',tier.name);
  const logo=teamLogo(team),club=card.querySelector('.ggfc-player-card-club');club.style.backgroundImage=logo?'url('+JSON.stringify(logo)+')':'none';club.textContent=logo?'':teamDisplayName(team);club.title=teamDisplayName(team);
- applyPlayerCardBranding(card,editionYear);
+ applyPlayerCardBranding(card,query.editionYear||normDate(query.asOf).slice(0,4)||query.year);
  const wrap=card.querySelector('.ggfc-player-card-photo-wrap'),cutout=normalizePlayerPhotoUrl(uploadedPlayerPhoto(member.name)||roster.photoCutout),photo=cutout||roster.photo;
  wrap.title='';wrap.dataset.photoState='empty';wrap.dataset.photoKind=cutout?'cutout':'original';wrap.innerHTML='<div class="ggfc-player-card-photo-fallback">'+esc(playerInitials(member.name))+'</div>';
  if(normalizePlayerPhotoUrl(photo)){
