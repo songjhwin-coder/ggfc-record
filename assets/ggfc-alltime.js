@@ -595,6 +595,168 @@ function renderAllTimeSeasonPanel(root){
  if(panel.open)loadSeason();
 }
 
+// Export the entire roster, independent of the ranking, search and season controls.
+function atPosterData(){
+ const records=verifiedRecords(),firstYears=atFirstAppearanceYears(records);
+ const archive=atArchiveSeasonColumns();
+ const years=new Set(archive.keys());
+ for(const match of records.matches){
+  const year=normDate(match.date).slice(0,4);
+  if(year>='2026')years.add(year);
+ }
+ const players=new Map(atCombinedRows().map(row=>[normalizePlayerMatchKey(row.player),row]));
+ const seasons=[...years].sort().map(year=>{
+  const rows=archive.has(year)?atArchiveSeasonRecords(archive.get(year)):atCurrentSeasonRecords(records,year);
+  const byName=new Map();
+  for(const row of rows){
+   const key=normalizePlayerMatchKey(row.player);
+   byName.set(key,row);
+   // A registered player can have opportunities but no appearances yet.
+   if(!players.has(key))players.set(key,{player:row.player,games:0,goals:0});
+  }
+  return {year,byName};
+ });
+ const rows=[...players].map(([key,row])=>{
+  const joined=atSavedJoin(row.joined)||firstYears.get(key)||'';
+  return {...row,entry:String(joined).match(/^(?:19|20|21)\d{2}/)?.[0]||'',
+   seasons:seasons.map(season=>season.byName.get(key))};
+ }).sort((a,b)=>compareNamesKo(a.player,b.player));
+ return {years:seasons.map(season=>season.year),rows};
+}
+
+function atDrawRecordPoster(ctx,{years,rows},crest){
+ const width=1712,margin=20,tableWidth=width-2*margin;
+ const top=196,footer=76,header=82;
+ const groups=Math.ceil(rows.length/36);
+ const perGroup=Math.ceil(rows.length/groups);
+ const rowHeight=(ctx.canvas.height*width/ctx.canvas.width-top-footer-groups*header)/rows.length;
+ ctx.scale(ctx.canvas.width/width,ctx.canvas.width/width);
+ const ink='#17191e',gold='#e9cb91',muted='#56606b',white='#fff';
+ function fill(x,y,w,h,color){
+  ctx.fillStyle=color;
+  ctx.fillRect(x,Math.round(y),w,Math.round(y+h)-Math.round(y));
+ }
+ function label(value,x,y,w,size,color=ink,weight=600,align='center'){
+  if(value==null||value==='')return;
+  ctx.font=weight+' '+size+'px GGFCRecord, "Malgun Gothic", sans-serif';
+  ctx.fillStyle=color;
+  ctx.textAlign=align;
+  ctx.textBaseline='middle';
+  ctx.fillText(String(value),x+(align==='center'?w/2:align==='right'?w:0),y,w-4);
+ }
+ const height=top+groups*header+rows.length*rowHeight+footer;
+ fill(0,0,width,height,white);
+ fill(0,0,width,top-18,ink);
+ fill(0,top-24,width,6,'#c39e6d');
+ const titleX=crest?192:40;
+ if(crest)ctx.drawImage(crest,38,23,130,130);
+ label('GGFC    /    ALL-TIME RECORDS',titleX,47,820,26,gold,700,'left');
+ label('GG풋살리그 역대 선수기록',titleX,113,1000,61,white,800,'left');
+ const range=years.length>1?years[0]+' – '+years.at(-1):years[0]||'통합 기록';
+ label(range,1160,67,506,51,gold,800,'right');
+ label('선수 '+rows.length+'명   ·   가나다순',1160,128,506,27,white,600,'right');
+
+ // Group headings repeat down the page so a zoomed phone view retains context.
+ const totalWidth=years.length?460:tableWidth;
+ const seasonWidth=(tableWidth-totalWidth)/(years.length||1);
+ const totalCells=[42,108,60,55,55,46,46,48].map(n=>n*totalWidth/460);
+ const yearCells=[.27,.25,.48].map(n=>n*seasonWidth);
+ function cells(x,y,widths,values,size,color,weight){
+  widths.forEach((w,i)=>{
+   label(values[i],x,y,w,size,color,weight);
+   x+=w;
+  });
+ }
+ function headings(y){
+  fill(margin,y,tableWidth,header,ink);
+  fill(margin,y,totalWidth,header,'#463723');
+  label('선수 정보',margin,y+22,totalWidth*210/460,23,gold,700);
+  label('통합 기록',margin+totalWidth*210/460,y+22,totalWidth*250/460,23,gold,700);
+  cells(margin,y+60,totalCells,['No.','선수','입단','경기','득점','리그','챔스','FA컵'],19,white,700);
+  years.forEach((year,i)=>{
+   const x=margin+totalWidth+i*seasonWidth;
+   if(i%2===0)fill(x,y,seasonWidth,header,'#303641');
+   label(year+' 시즌',x,y+22,seasonWidth,23,gold,700);
+   cells(x,y+60,yearCells,['경기','득점','출석률'],18,white,600);
+  });
+ }
+ let y=top;
+ rows.forEach((row,index)=>{
+  if(index%perGroup===0){headings(y);y+=header;}
+  const center=y+rowHeight/2;
+  const size=Math.min(22,rowHeight*.68);
+  if(index%2)fill(margin,y,tableWidth,rowHeight,'#f2f4f7');
+  fill(margin,y,totalWidth,rowHeight,index%2?'#f4ede1':'#fffaf1');
+  const values=[index+1,row.player,row.entry,row.games,row.goals,row.league||'',row.champs||'',row.fa||''];
+  let x=margin;
+  totalCells.forEach((w,i)=>{
+   const title=i>=5;
+   label(values[i],x,center,w,i===0?size*.82:size,title?'#80551c':i===0?muted:ink,i===1||title?800:600);
+   x+=w;
+  });
+  row.seasons.forEach((stat,i)=>{
+   const left=margin+totalWidth+i*seasonWidth;
+   fill(left,y,2,rowHeight,'#c0c7cf');
+   if(!stat)return;
+   const rate=stat.attendanceRate;
+   cells(left,center,yearCells,[stat.games,stat.goals,rate==null?'':rate+'%'],size,ink,600);
+  });
+  y+=rowHeight;
+  fill(margin,y-1,tableWidth,1,'#d9dee3');
+ });
+ fill(margin,y,tableWidth,3,'#c39e6d');
+ label('통합 기록의 리그·챔스·FA컵은 우승 횟수입니다.',margin+6,y+38,950,23,muted,600,'left');
+ label('GGFC   /   RECORD',width-margin-450,y+38,444,24,ink,800,'right');
+}
+
+let atPosterBusy=false;
+async function atSaveRecordPoster(button){
+ if(!admin||atPosterBusy)return;
+ const original=button.textContent;
+ atPosterBusy=true;
+ button.disabled=true;
+ button.textContent='전체 기록 이미지 생성 중…';
+ let font;
+ try{
+  const data=withRenderCalculationCache(atPosterData);
+  if(!data.rows.length)throw Error('저장할 선수 기록이 없습니다.');
+  const crest=new Image();
+  crest.src=document.querySelector('[data-card-center-src]')?.dataset.cardCenterSrc||'icons/ggfc-club-emblem.png';
+  const image=crest.decode().then(()=>crest,()=>null);
+  if(window.FontFace){
+   font=await new FontFace('GGFCRecord','url("assets/fonts/GGFCBody.woff")',{weight:'100 900'}).load().catch(()=>null);
+   if(font)document.fonts.add(font);
+  }
+  const logo=await image;
+  const height=Math.min(2047,Math.max(240,Math.round(86+data.rows.length*13.5)));
+  for(const scale of [4,3,2]){
+   if(!admin)return;
+   const canvas=document.createElement('canvas');
+   try{
+    canvas.width=428*scale;
+    canvas.height=height*scale;
+    const ctx=canvas.getContext('2d');
+    if(!ctx)continue;
+    atDrawRecordPoster(ctx,data,logo);
+    if(!ctx.getImageData(0,canvas.height-1,1,1).data[3])continue;
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    if(!blob?.size)continue;
+    if(!admin)return;
+    downloadBlob('GGFC_역대선수기록_'+data.years.join('_')+'.png',blob);
+    toast('전체 '+data.rows.length+'명 저장 완료 · '+canvas.width+' × '+canvas.height+'px');
+    return;
+   }finally{canvas.width=canvas.height=0;}
+  }
+  throw Error('이미지를 만들 메모리가 부족합니다. 다른 창을 닫고 다시 시도해 주세요.');
+ }catch(error){toast('이미지 저장 실패 · '+error.message);}
+ finally{
+  if(font)document.fonts.delete(font);
+  atPosterBusy=false;
+  button.disabled=false;
+  button.textContent=original;
+ }
+}
+
 function renderAllTimeRecords(){
  const root=document.getElementById('allTimeContent');if(!root)return;
  if(!admin&&atState.scope==='archive')atState.scope='total';
@@ -618,6 +780,15 @@ function renderAllTimeRecords(){
  const warnings=[...(data?.warnings||[]),...(!archive?live.warnings:[])];
  if(!archive)renderAllTimeSeasonPanel(root);
  if(admin&&!archive){
+  if(rows.length){
+   const saveButton=document.createElement('button');
+   saveButton.type='button';
+   saveButton.className='btn primary at-save-poster';
+   saveButton.dataset.exportIgnore='';
+   saveButton.textContent='전체 역대기록 이미지 저장';
+   saveButton.onclick=()=>atSaveRecordPoster(saveButton);
+   root.querySelector('.at-season').before(saveButton);
+  }
   const filters=root.querySelector('.at-filters');
   if(filters)filters.insertAdjacentHTML('beforebegin',atDraftExportHtml());
   else root.insertAdjacentHTML('beforeend',atDraftExportHtml());
