@@ -3,7 +3,7 @@ const AT_METRICS=[{key:'goals',label:'통합 득점',unit:'골'},{key:'games',la
 const AT_DEFAULT_SCOPE='historicTeamTitles';
 const atState={metric:'goals',search:'',scope:AT_DEFAULT_SCOPE};
 const atSeasonState={year:'',search:'',open:false};
-const AT_DRAFT_HEAD='선수명,등번호,영문이름,생년,포지션,OVR,PAC,SHO,PAS,DRI,DEF,PHY,주요내용,연혁,우승경력,작년기록';
+const AT_DRAFT_HEAD='선수명,등번호,영문이름,생년,포지션,OVR,PAC,SHO,PAS,DRI,DEF,PHY,주요내용,연혁,우승경력,작년기록,카드등급';
 function atHeader(v){return String(v||'').normalize('NFKC').replace(/\s/g,'');}
 const AT_AWARD_SHEETS={
  winningManagers:{name:'18~25 우승감독',label:'우승감독',subtitle:'대회별 우승 횟수',columns:{
@@ -342,6 +342,7 @@ function atDraftExportHtml(){
   '<form id="atDraftExport"><label>대상 시즌 <input name="year" type="number" value="'+esc(latest)+'" min="1900" max="2199" step="1" required></label>'+
   '<button class="btn sm" type="submit">출전 선수 Excel 다운로드</button></form>'+
   '<p>대상 시즌의 ‘출전’ 선수만 내보냅니다. 주요내용에는 회장 이력, 갈롱도르·베스트 감독상 수상 연도와 역대 항목별 공동 5위까지 표시합니다.</p>'+
+  '<p>카드등급은 OVR과 같은 기준일까지 선수카드의 등급 기준으로 계산합니다.</p>'+
   '<p>'+(hasBirths?'생년은 이 브라우저에서 가져온 선수명단을 사용합니다. 생년이 없거나 서로 다른 경우 빈칸으로 표시합니다.':
    '저장된 생년이 없습니다. 이 브라우저의 데이터 관리에서 생년이 있는 통합 엑셀을 한 번 불러오면 자동 반영됩니다.')+'</p></details>';
 }
@@ -468,6 +469,7 @@ function atDraftSheet(players,year){
   .map(row=>[normalizePlayerMatchKey(row.player),row]));
  const cutoff=[year+'-12-31',recordToday()].sort()[0],ratingYear=cutoff.slice(0,4);
  const half=abilityHalfForDate(ratingYear,cutoff);
+ const frameStats=careerFrameStatsMap(cutoff),frameTiers=careerFrameTiers();
  const rows=players.map(player=>{
   const name=String(player.player).trim(),key=normalizePlayerMatchKey(name);
   const historic=history.get(key),last=previous.get(key);
@@ -482,7 +484,7 @@ function atDraftSheet(players,year){
   const rating=playerAbilityRecordAtDate(name,ratingYear,half,cutoff,true);
   return [name,player.no||'',player.engName||'',birthYears.get(key)||'',player.pos||rating.position||'',rating.currentOvr,
    ...['pac','sho','pas','dri','def','phy'].map(skill=>rating.display[skill]),
-   highlights.get(key)||player.memo||'',historyText,titleText,lastText];
+   highlights.get(key)||player.memo||'',historyText,titleText,lastText,careerFrameState(frameStats[name],frameTiers).tier.name];
  });
  return {name:'Data Base',head:AT_DRAFT_HEAD,rows};
 }
@@ -497,7 +499,7 @@ function atDownloadDraft(form){
  button.disabled=true;
  try{
   const sheet=withRenderCalculationCache(()=>atDraftSheet(players,year));
-  const layout={widths:[15,10,26,10,11,9,8,8,8,8,8,8,34,42,32,40],wrapColumn:12};
+  const layout={widths:[15,10,26,10,11,9,8,8,8,8,8,8,34,42,32,40,16],wrapColumn:12};
   downloadBlob('GGFC_'+year+'_드래프트_선수명단.xlsx',buildXlsx([sheet],layout));
   const missing=sheet.rows.filter(row=>!row[3]).length;
   toast('출전 선수 '+sheet.rows.length+'명 Excel 다운로드'+(missing?' · 생년 미확인 '+missing+'명':''));
